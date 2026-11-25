@@ -1,0 +1,185 @@
+ticker,name,sector,industry,shares_outstanding
+LTTS.NS,L&T Technology Services Ltd,Information Technology,IT Services,105000000.0
+PERSISTENT.NS,Persistent Systems Ltd,Information Technology,IT Services,153000000.0
+COFORGE.NS,Coforge Ltd,Information Technology,IT Services,62000000.0
+MPHASIS.NS,MphasiS Ltd,Information Technology,IT Services,189000000.0
+TATAELXSI.NS,Tata Elxsi Ltd,Information Technology,IT Services,62000000.0
+KPITTECH.NS,KPIT Technologies Ltd,Information Technology,IT Services,274000000.0
+CYIENT.NS,Cyient Ltd,Information Technology,IT Services,111000000.0
+BSOFT.NS,Birlasoft Ltd,Information Technology,IT Services,279000000.0
+HCLTECH.NS,HCL Technologies Ltd,Information Technology,IT Services,2714000000.0
+WIPRO.NS,Wipro Ltd,Information Technology,IT Services,5220000000.0
+TECHM.NS,Tech Mahindra Ltd,Information Technology,IT Services,978000000.0
+SONATSOFTW.NS,Sonata Software Ltd,Information Technology,IT Services,140000000.0
+ZENSARTECH.NS,Zensar Technologies Ltd,Information Technology,IT Services,227000000.0
+INTELLECT.NS,Intellect Design Arena Ltd,Information Technology,Software Products,136000000.0
+MASTEK.NS,Mastek Ltd,Information Technology,IT Services,30000000.0
+FEDERALBNK.NS,Federal Bank Ltd,Financial Services,Private Sector Bank,2436000000.0
+IDFCFIRSTB.NS,IDFC First Bank Ltd,Financial Services,Private Sector Bank,7070000000.0
+AUBANK.NS,AU Small Finance Bank Ltd,Financial Services,Small Finance Bank,743000000.0
+BANDHANBNK.NS,Bandhan Bank Ltd,Financial Services,Private Sector Bank,1611000000.0
+POONAWALLA.NS,Poonawalla Fincorp Ltd,Financial Services,NBFC,772000000.0
+MUTHOOTFIN.NS,Muthoot Finance Ltd,Financial Services,NBFC,401000000.0
+MANAPPURAM.NS,Manappuram Finance Ltd,Financial Services,NBFC,846000000.0
+CHOLAFIN.NS,Cholamandalam Investment & Finance,Financial Services,NBFC,840000000.0
+M&MFIN.NS,Mahindra & Mahindra Financial Services,Financial Services,NBFC,1236000000.0
+ABCAPITAL.NS,Aditya Birla Capital Ltd,Financial Services,Holding Company,2600000000.0
+L&TFH.NS,L&T Finance Ltd,Financial Services,NBFC,2490000000.0
+SUNDARMFIN.NS,Sundaram Finance Ltd,Financial Services,NBFC,111000000.0
+CANFINHOME.NS,Can Fin Homes Ltd,Financial Services,Housing Finance,133000000.0
+LICHSGFIN.NS,LIC Housing Finance Ltd,Financial Services,Housing Finance,550000000.0
+PNBHOUSING.NS,PNB Housing Finance Ltd,Financial Services,Housing Finance,260000000.0
+CREDITACC.NS,CreditAccess Grameen Ltd,Financial Services,Microfinance,159000000.0
+HDFCAMC.NS,HDFC Asset Management Company Ltd,Financial Services,Asset Management,214000000.0
+NAM-INDIA.NS,Nippon Life India Asset Management,Financial Services,Asset Management,627000000.0
+CAMS.NS,Computer Age Management Services Ltd,Financial Services,Financial Technology,49000000.0
+KFINTECH.NS,KFin Technologies Ltd,Financial Services,Financial Technology,172000000.0
+ISEC.NS,ICICI Securities Ltd,Financial Services,Brokerage,323000000.0
+ANGELONE.NS,Angel One Ltd,Financial Services,Brokerage,90000000.0
+MOTILALOFS.NS,Motilal Oswal Financial Services,Financial Services,Brokerage,149000000.0
+POLYCAB.NS,Polycab India Ltd,Industrials,Cables & Wires,150000000.0
+KEI.NS,KEI Industries Ltd,Industrials,Cables & Wires,90000000.0
+ASTRAL.NS,Astral Ltd,Industrials,Plastic Products,269000000.0
+SUPREMEIND.NS,Supreme Industries Ltd,Industrials,Plastic Products,127000000.0
+FINPIPE.NS,Finolex Industries Ltd,Industrials,Plastic Products,620000000.0
+VOLTAS.NS,Voltas Ltd,Industrials,Air Conditioners,331000000.0
+BLUESTARCO.NS,Blue Star Ltd,Industrials,Air Conditioners,206000000.0
+HAVELLS.NS,Havells India Ltd,Industrials,Electrical Equipment,627000000.0
+CROMPTON.NS,Crompton Greaves Consumer Electricals,Industrials,Electrical Equipment,642000000.0
+DIXON.NS,Dixon Technologies (India) Ltd,Industrials,Electronics Manufacturing,60000000.0
+AMBER.NS,Amber Enterprises India Ltd,Industrials,Electronics Manufacturing,34000000.0
+KAYNES.NS,Kaynes Technology India Ltd,Industrials,Electronics Manufacturing,64000000.0
+SYRMA.NS,Syrma SGS Technology Ltd,Industrials,Electronics Manufacturing,177000000.0
+BHARATFORG.NS,Bharat Forge Ltd,Industrials,Forgings,466000000.0
+AIAENG.NS,AIA Engineering Ltd,Industrials,Industrial Machinery,94000000.0
+THERMAX.NS,Thermax Ltd,Industrials,Boilers & Equipment,119000000.0
+TRITURBINE.NS,Triveni Turbine Ltd,Industrials,Turbines,318000000.0
+KEC.NS,KEC International Ltd,Industrials,Power Transmission,257000000.0
+KALPATPOWR.NS,Kalpataru Projects International,Industrials,Power Transmission,162000000.0
+CARBORUNIV.NS,Carborundum Universal Ltd,Industrials,Abrasives,190000000.0
+GRINDWELL.NS,Grindwell Norton Ltd,Industrials,Abrasives,111000000.0
+TIMKEN.NS,Timken India Ltd,Industrials,Bearings,75000000.0
+SKFINDIA.NS,SKF India Ltd,Industrials,Bearings,49000000.0
+SCHAEFFLER.NS,Schaeffler India Ltd,Industrials,Bearings,156000000.0
+TORNTPHARM.NS,Torrent Pharmaceuticals Ltd,Healthcare,Pharmaceuticals,338000000.0
+LUPIN.NS,Lupin Ltd,Healthcare,Pharmaceuticals,456000000.0
+AUROPHARMA.NS,Aurobindo Pharma Ltd,Healthcare,Pharmaceuticals,586000000.0
+ALKEM.NS,Alkem Laboratories Ltd,Healthcare,Pharmaceuticals,120000000.0
+IPCALAB.NS,IPCA Laboratories Ltd,Healthcare,Pharmaceuticals,254000000.0
+AJANTPHARM.NS,Ajanta Pharma Ltd,Healthcare,Pharmaceuticals,126000000.0
+JBCHEPHARM.NS,JB Chemicals & Pharmaceuticals,Healthcare,Pharmaceuticals,155000000.0
+GLENMARK.NS,Glenmark Pharmaceuticals Ltd,Healthcare,Pharmaceuticals,282000000.0
+NATCOPHARM.NS,Natco Pharma Ltd,Healthcare,Pharmaceuticals,179000000.0
+LAURUSLABS.NS,Laurus Labs Ltd,Healthcare,Pharmaceuticals,539000000.0
+GRANULES.NS,Granules India Ltd,Healthcare,Pharmaceuticals,242000000.0
+ERIS.NS,Eris Lifesciences Ltd,Healthcare,Pharmaceuticals,136000000.0
+FORTIS.NS,Fortis Healthcare Ltd,Healthcare,Hospitals,755000000.0
+MAXHEALTH.NS,Max Healthcare Institute Ltd,Healthcare,Hospitals,972000000.0
+MEDANTA.NS,Global Health Ltd,Healthcare,Hospitals,269000000.0
+ASTERDM.NS,Aster DM Healthcare Ltd,Healthcare,Hospitals,500000000.0
+LALPATHLAB.NS,Dr. Lal PathLabs Ltd,Healthcare,Diagnostics,83000000.0
+METROPOLIS.NS,Metropolis Healthcare Ltd,Healthcare,Diagnostics,51000000.0
+VIJAYA.NS,Vijaya Diagnostic Centre Ltd,Healthcare,Diagnostics,102000000.0
+SYNGENE.NS,Syngene International Ltd,Healthcare,Contract Research,402000000.0
+PAGEIND.NS,Page Industries Ltd,Consumer Goods,Apparel,11000000.0
+MANYAVAR.NS,Vedant Fashions Ltd,Consumer Goods,Apparel,243000000.0
+KALYANKJIL.NS,Kalyan Jewellers India Ltd,Consumer Goods,Gems & Jewellery,1030000000.0
+TITAN.NS,Titan Company Ltd,Consumer Goods,Gems & Jewellery,888000000.0
+DEVYANI.NS,Devyani International Ltd,Consumer Goods,Restaurants,1206000000.0
+JUBLFOOD.NS,Jubilant FoodWorks Ltd,Consumer Goods,Restaurants,660000000.0
+WESTLIFE.NS,Westlife Foodworld Ltd,Consumer Goods,Restaurants,156000000.0
+SAPPHIRE.NS,Sapphire Foods India Ltd,Consumer Goods,Restaurants,64000000.0
+TRENT.NS,Trent Ltd,Consumer Goods,Retail,355000000.0
+BATAINDIA.NS,Bata India Ltd,Consumer Goods,Footwear,129000000.0
+RELAXO.NS,Relaxo Footwears Ltd,Consumer Goods,Footwear,249000000.0
+CAMPUS.NS,Campus Activewear Ltd,Consumer Goods,Footwear,305000000.0
+METROBRAND.NS,Metro Brands Ltd,Consumer Goods,Footwear,272000000.0
+VBL.NS,Varun Beverages Ltd,Consumer Goods,Beverages,1300000000.0
+RADICO.NS,Radico Khaitan Ltd,Consumer Goods,Distilleries,134000000.0
+UNITEDSPR.NS,United Spirits Ltd,Consumer Goods,Distilleries,728000000.0
+UBL.NS,United Breweries Ltd,Consumer Goods,Breweries,264000000.0
+BIKAJI.NS,Bikaji Foods International Ltd,Consumer Goods,Food Products,250000000.0
+BRITANNIA.NS,Britannia Industries Ltd,Consumer Goods,Food Products,241000000.0
+TATACONSUM.NS,Tata Consumer Products Ltd,Consumer Goods,Food Products,953000000.0
+BALKRISIND.NS,Balkrishna Industries Ltd,Automobile,Tyres,193000000.0
+MRF.NS,MRF Ltd,Automobile,Tyres,4200000.0
+APOLLOTYRE.NS,Apollo Tyres Ltd,Automobile,Tyres,635000000.0
+CEATLTD.NS,CEAT Ltd,Automobile,Tyres,40000000.0
+JKTYRE.NS,JK Tyre & Industries Ltd,Automobile,Tyres,260000000.0
+TIINDIA.NS,Tube Investments of India Ltd,Automobile,Auto Ancillary,193000000.0
+SONACOMS.NS,Sona BLW Precision Forgings Ltd,Automobile,Auto Ancillary,587000000.0
+ENDURANCE.NS,Endurance Technologies Ltd,Automobile,Auto Ancillary,141000000.0
+CRAFTSMAN.NS,Craftsman Automation Ltd,Automobile,Auto Ancillary,21000000.0
+RAMKRSNA.NS,Ramkrishna Forgings Ltd,Automobile,Auto Ancillary,160000000.0
+CASTROLIND.NS,Castrol India Ltd,Automobile,Lubricants,989000000.0
+EXIDEIND.NS,Exide Industries Ltd,Automobile,Auto Batteries,850000000.0
+AMARAJABAT.NS,Amara Raja Energy & Mobility,Automobile,Auto Batteries,183000000.0
+SUPRAJIT.NS,Suprajit Engineering Ltd,Automobile,Auto Ancillary,138000000.0
+GABRIEL.NS,Gabriel India Ltd,Automobile,Auto Ancillary,144000000.0
+PIIND.NS,PI Industries Ltd,Chemicals,Agrochemicals,152000000.0
+UPL.NS,UPL Ltd,Chemicals,Agrochemicals,751000000.0
+DEEPAKNTR.NS,Deepak Nitrite Ltd,Chemicals,Specialty Chemicals,136000000.0
+TATACHEM.NS,Tata Chemicals Ltd,Chemicals,Commodity Chemicals,255000000.0
+SRF.NS,SRF Ltd,Chemicals,Specialty Chemicals,296000000.0
+NAVINFLUOR.NS,Navin Fluorine International Ltd,Chemicals,Specialty Chemicals,50000000.0
+ATUL.NS,Atul Ltd,Chemicals,Specialty Chemicals,30000000.0
+AARTIIND.NS,Aarti Industries Ltd,Chemicals,Specialty Chemicals,363000000.0
+VINATIORGA.NS,Vinati Organics Ltd,Chemicals,Specialty Chemicals,103000000.0
+FINEORG.NS,Fine Organic Industries Ltd,Chemicals,Specialty Chemicals,31000000.0
+CLEAN.NS,Clean Science and Technology Ltd,Chemicals,Specialty Chemicals,106000000.0
+ANURAS.NS,Anupam Rasayan India Ltd,Chemicals,Specialty Chemicals,109000000.0
+SUMICHEM.NS,Sumitomo Chemical India Ltd,Chemicals,Agrochemicals,499000000.0
+COROMANDEL.NS,Coromandel International Ltd,Chemicals,Fertilizers,294000000.0
+CHAMBLFERT.NS,Chambal Fertilisers and Chemicals,Chemicals,Fertilizers,401000000.0
+GNFC.NS,Gujarat Narmada Valley Fertilizers,Chemicals,Fertilizers,155000000.0
+GSFC.NS,Gujarat State Fertilizers & Chemicals,Chemicals,Fertilizers,398000000.0
+JINDALSTEL.NS,Jindal Steel & Power Ltd,Metals & Mining,Iron & Steel,1020000000.0
+SAIL.NS,Steel Authority of India Ltd,Metals & Mining,Iron & Steel,4130000000.0
+NMDC.NS,NMDC Ltd,Metals & Mining,Iron Ore,2931000000.0
+NATIONALUM.NS,National Aluminium Company Ltd,Metals & Mining,Aluminium,1837000000.0
+APLAPOLLO.NS,APL Apollo Tubes Ltd,Metals & Mining,Steel Pipes,277000000.0
+RATNAMANI.NS,Ratnamani Metals & Tubes Ltd,Metals & Mining,Steel Pipes,70000000.0
+WELCORP.NS,Welspun Corp Ltd,Metals & Mining,Steel Pipes,262000000.0
+JINDALSAW.NS,Jindal SAW Ltd,Metals & Mining,Steel Pipes,320000000.0
+HINDCOPPER.NS,Hindustan Copper Ltd,Metals & Mining,Copper,967000000.0
+SHYAMMETL.NS,Shyam Metalics and Energy Ltd,Metals & Mining,Iron & Steel,278000000.0
+PETRONET.NS,Petronet LNG Ltd,Energy,Gas Utility,1500000000.0
+GUJGASLTD.NS,Gujarat Gas Ltd,Energy,City Gas,688000000.0
+IGL.NS,Indraprastha Gas Ltd,Energy,City Gas,700000000.0
+MGL.NS,Mahanagar Gas Ltd,Energy,City Gas,99000000.0
+ATGL.NS,Adani Total Gas Ltd,Energy,City Gas,1100000000.0
+OIL.NS,Oil India Ltd,Energy,Oil & Gas Exploration,1627000000.0
+MRPL.NS,Mangalore Refinery & Petrochem,Energy,Refineries,1753000000.0
+CHENNPETRO.NS,Chennai Petroleum Corporation,Energy,Refineries,149000000.0
+TATAPOWER.NS,Tata Power Company Ltd,Energy,Power Generation,3195000000.0
+TORNTPOWER.NS,Torrent Power Ltd,Energy,Power Generation,481000000.0
+CESC.NS,CESC Ltd,Energy,Power Generation,1326000000.0
+SJVN.NS,SJVN Ltd,Energy,Hydro Power,3930000000.0
+NHPC.NS,NHPC Ltd,Energy,Hydro Power,10045000000.0
+OBEROIRLTY.NS,Oberoi Realty Ltd,Realty & Infra,Real Estate,364000000.0
+GODREJPROP.NS,Godrej Properties Ltd,Realty & Infra,Real Estate,278000000.0
+PHOENIXLTD.NS,The Phoenix Mills Ltd,Realty & Infra,Real Estate,179000000.0
+BRIGADE.NS,Brigade Enterprises Ltd,Realty & Infra,Real Estate,231000000.0
+PRESTIGE.NS,Prestige Estates Projects Ltd,Realty & Infra,Real Estate,401000000.0
+SOBHA.NS,Sobha Ltd,Realty & Infra,Real Estate,95000000.0
+SUNTECK.NS,Sunteck Realty Ltd,Realty & Infra,Real Estate,146000000.0
+KNRCON.NS,KNR Constructions Ltd,Realty & Infra,Roads & Highways,281000000.0
+PNCINFRA.NS,PNC Infratech Ltd,Realty & Infra,Roads & Highways,257000000.0
+GRINFRA.NS,G R Infraprojects Ltd,Realty & Infra,Roads & Highways,97000000.0
+NBCC.NS,NBCC (India) Ltd,Realty & Infra,Civil Construction,1800000000.0
+NCC.NS,NCC Ltd,Realty & Infra,Civil Construction,628000000.0
+DELHIVERY.NS,Delhivery Ltd,Services,Logistics,740000000.0
+BLUEDART.NS,Blue Dart Express Ltd,Services,Logistics,24000000.0
+CONCOR.NS,Container Corporation of India,Services,Logistics,609000000.0
+ALLCARGO.NS,Allcargo Logistics Ltd,Services,Logistics,982000000.0
+VRLLOG.NS,VRL Logistics Ltd,Services,Logistics,88000000.0
+TATACOMM.NS,Tata Communications Ltd,Telecommunication,Telecom Services,285000000.0
+HFCL.NS,HFCL Ltd,Telecommunication,Telecom Equipment,1440000000.0
+TEJASNET.NS,Tejas Networks Ltd,Telecommunication,Telecom Equipment,171000000.0
+PVRINOX.NS,PVR INOX Ltd,Media,Entertainment,98000000.0
+SUNTV.NS,Sun TV Network Ltd,Media,Broadcasting,394000000.0
+ZEEL.NS,Zee Entertainment Enterprises,Media,Broadcasting,961000000.0
+ROUTE.NS,Route Mobile Ltd,Telecommunication,Telecom Services,63000000.0
+JUSTDIAL.NS,Just Dial Ltd,Services,Internet Catalog,85000000.0
+INDIAMART.NS,IndiaMART InterMESH Ltd,Services,E-Commerce,60000000.0
+NAUKRI.NS,Info Edge (India) Ltd,Services,Internet Services,130000000.0

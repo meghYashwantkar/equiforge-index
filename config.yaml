@@ -1,0 +1,107 @@
+# ==============================================================================
+# EQUIFORGE: EQUAL-WEIGHTED INDIAN EQUITY INDICES CONFIGURATION
+# Index 1: Aggressive Growth & Momentum Index (NMAG100)
+# Index 2: Volatile Index (NMHI100 High / NMLO100 Low switch)
+# ==============================================================================
+
+app_name: "Equiforge"
+version: "2.0.0"
+
+# Data & Universe Settings
+data:
+  universe_csv: "data/nifty500_constituents.csv"
+  cache_dir: "data/cache"
+  benchmark_ticker: "^CRSLDX"     # Nifty 500 index
+  fallback_benchmark: "^NSEI"    # Nifty 50 fallback
+  start_date: "2014-01-01"       # 10+ years of daily OHLCV
+  end_date: null                 # Defaults to latest available
+  use_offline_cache_if_offline: true
+
+# Base Index Construction Rules (Applied to all indices)
+common_rules:
+  base_value: 1000.0             # Base index value at inception
+  n_constituents: 100            # Number of constituents: EXACTLY 100 stocks
+  min_mcap_cr: 10000.0           # Min Market Cap: ₹10,000 Crore
+  max_mcap_cr: 100000.0          # Max Market Cap: ₹1,00,000 Crore
+  min_avg_turnover_cr: 5.0       # 3-month avg daily traded value >= ₹5 Crore
+  min_history_days: 252          # Minimum 252 trading days of history
+  sector_cap_pct: 0.25           # Maximum 25% single sector weight limit (max 25 stocks)
+  buffer_multiplier: 1.5         # Existing constituents retained if rank <= 1.5 * N (rank <= 150)
+  rebalance_months: [3, 6, 9, 12] # Quarterly rebalance (Mar, Jun, Sep, Dec)
+  transaction_cost_pct: 0.002    # 0.2% per one-way turnover (20 bps)
+  risk_free_rate: 0.065          # 6.5% annual risk-free rate for Sharpe/Sortino
+
+# Index 1: Aggressive Index Configuration
+aggressive_index:
+  name: "Nifty Midcap Aggressive Growth & Momentum 100"
+  ticker: "NMAG100"
+  hard_filters:
+    close_gt_200_dma: true       # Close > 200-day moving average (MANDATORY even in Tier 2)
+    dma_50_gt_200: true          # 50-DMA > 200-DMA (Golden cross regime)
+    adx_min: 20.0                # ADX(14) > 20 (Strong directional trend)
+    high_52w_distance_pct: 0.15  # Close within 15% of 52-week high
+    beta_min: 1.10               # 1Y Beta vs Benchmark > 1.1 (High-beta aggressive exposure)
+    # Fundamental hard filters (optional, degrades gracefully if missing)
+    enforce_fundamentals: false  # If false, missing fundamentals do not disqualify
+    roe_min: 12.0                # Return on Equity > 12%
+    roce_min: 12.0               # Return on Capital Employed > 12%
+    max_debt_to_equity: 1.0      # Debt / Equity < 1.0
+    min_interest_coverage: 3.0   # Interest coverage > 3.0
+    positive_3y_sales_cagr: true # Positive 3-year sales CAGR
+    positive_3y_eps_cagr: true   # Positive 3-year EPS CAGR
+    positive_quarterly_profit_growth: true # Quarterly YoY profit growth > 0
+    min_cfo_to_pat: 0.7          # Cash flow from operations / PAT > 0.7
+    require_positive_fcf: true   # Free cash flow > 0
+    max_promoter_pledge_pct: 20.0# Promoter pledge < 20%
+    min_piotroski_score: 5       # Piotroski F-score >= 5
+  optional_toggles:
+    rsi_filter_enabled: false    # RSI(14) in [55, 75]
+    rsi_min: 55.0
+    rsi_max: 75.0
+    volume_gt_50dma: false       # Volume > 50-day average volume
+  # Factor Weights (Aggressive: Momentum 30, Growth 25, Quality 15, Technical trend 15, Beta/volatility 10, Value 5)
+  factor_weights:
+    momentum: 0.30
+    growth: 0.25
+    quality: 0.15
+    technical_trend: 0.15
+    beta_volatility: 0.10
+    value: 0.05
+
+# Index 2: Volatile Index Configuration
+volatile_index:
+  name_high: "Nifty Midcap High Volatility 100"
+  ticker_high: "NMHI100"
+  name_low: "Nifty Midcap Low Volatility 100"
+  ticker_low: "NMLO100"
+  mode: "high"                   # Switch mode: 'high' or 'low'
+  # High Mode Factor Weights: Volatility 40, Beta 15, Growth 15, Quality 15, Momentum 15
+  high_mode_weights:
+    volatility: 0.40
+    beta: 0.15
+    growth: 0.15
+    quality: 0.15
+    momentum: 0.15
+  # Low Mode Factor Weights: Low-volatility 35, Quality 25, Value 15, Safety 15, Trend 10
+  low_mode_weights:
+    low_volatility: 0.35
+    quality: 0.25
+    value: 0.15
+    safety: 0.15
+    trend: 0.10
+  low_mode_filters:
+    close_gt_200_dma: true       # Close > 200-DMA
+    max_drawdown_2y_limit: -0.35 # 2-year max drawdown better than -35% (i.e. > -0.35)
+    downside_dev_lowest_quartile: true # Downside deviation in lowest quartile (25th percentile)
+
+# Robustness & Parameter Sensitivity Settings
+sensitivity_parameters:
+  beta_min: { step: 0.10, default: 1.10 }
+  adx_min: { step: 5.0, default: 20.0 }
+  high_52w_distance_pct: { step: 0.05, default: 0.15 }
+  sector_cap_pct: { step: 0.05, default: 0.25 }
+  buffer_multiplier: { step: 0.20, default: 1.50 }
+  min_mcap_cr: { step: 2000.0, default: 10000.0 }
+  max_mcap_cr: { step: 20000.0, default: 100000.0 }
+  momentum_weight: { step: 0.05, default: 0.30 }
+  growth_weight: { step: 0.05, default: 0.25 }

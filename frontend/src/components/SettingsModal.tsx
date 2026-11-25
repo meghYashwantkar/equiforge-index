@@ -1,0 +1,671 @@
+import React, { useState, useEffect } from 'react';
+import {
+  fetchConfig,
+  previewConfigChanges,
+  applyConfigChanges,
+  fetchSensitivityGrid,
+  refreshMarketData,
+} from '../api';
+import { ConfigPreviewResponse, SensitivityItem } from '../types';
+
+interface SettingsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  indexType: string;
+  mode: string;
+  onRebuilt: (newHash: string) => void;
+}
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({
+  isOpen,
+  onClose,
+  indexType,
+  mode,
+  onRebuilt,
+}) => {
+  const getInitialModalTab = (): 'params' | 'diff' | 'sensitivity' => {
+    const h = window.location.hash.toLowerCase();
+    if (h === '#sensitivity') return 'sensitivity';
+    if (h === '#diff') return 'diff';
+    return 'params';
+  };
+
+  const [activeTab, setActiveTab] = useState<'params' | 'diff' | 'sensitivity'>(getInitialModalTab);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [serverConfig, setServerConfig] = useState<any>(null);
+  const [config, setConfig] = useState<any>(null);
+  const [configHash, setConfigHash] = useState<string>('');
+  const [previewResult, setPreviewResult] = useState<ConfigPreviewResponse | null>(null);
+  const [sensitivityData, setSensitivityData] = useState<SensitivityItem[]>([]);
+  const [showConfirm, setShowConfirm] = useState<boolean>(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+
+  const handleRefreshData = async () => {
+    try {
+      setRefreshing(true);
+      setStatusMsg('Checking cache freshness & incrementally downloading missing days...');
+      const res = await refreshMarketData();
+      if (res.data_date_formatted) {
+        setStatusMsg(`Data as of ${res.data_date_formatted}. ${res.message || ''}`);
+      } else {
+        setStatusMsg(res.message || 'Data checked.');
+      }
+      onRebuilt(configHash);
+    } catch (err: any) {
+      console.error('Data refresh failed:', err);
+      setStatusMsg('Failed to refresh data: ' + (err.message || 'Error'));
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      loadInitialConfig();
+      loadSensitivity();
+    }
+  }, [isOpen, indexType, mode]);
+
+  const loadInitialConfig = async () => {
+    try {
+      setLoading(true);
+      const res = await fetchConfig();
+      setServerConfig(res.config);
+      setConfig(JSON.parse(JSON.stringify(res.config)));
+      setConfigHash(res.config_hash);
+    } catch (err) {
+      console.error('Failed to load config:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadSensitivity = async () => {
+    try {
+      const res = await fetchSensitivityGrid(indexType);
+      if (res && res.parameters) {
+        setSensitivityData(res.parameters);
+      }
+    } catch (err) {
+      console.error('Failed to load sensitivity grid:', err);
+    }
+  };
+
+  if (!isOpen) return null;
+
+  const handlePreview = async () => {
+    try {
+      setLoading(true);
+      setStatusMsg('Simulating rebalance with candidate parameters...');
+      const preview = await previewConfigChanges(config, indexType, mode);
+      setPreviewResult(preview);
+      setActiveTab('diff');
+      setStatusMsg(null);
+    } catch (err) {
+      console.error('Preview failed:', err);
+      setStatusMsg('Preview computation failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApply = async () => {
+    try {
+      setLoading(true);
+      setStatusMsg('Applying config & reconstituting index across 100 stocks...');
+      const res = await applyConfigChanges(config, indexType, mode);
+      setShowConfirm(false);
+      setStatusMsg('Index rebuilt successfully!');
+      if (res.config_hash) {
+        setConfigHash(res.config_hash);
+        onRebuilt(res.config_hash);
+      }
+      setTimeout(() => {
+        onClose();
+      }, 1000);
+    } catch (err) {
+      console.error('Apply failed:', err);
+      setStatusMsg('Failed to apply changes.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleReset = () => {
+    if (serverConfig) {
+      setConfig(JSON.parse(JSON.stringify(serverConfig)));
+      setPreviewResult(null);
+      setStatusMsg('Parameters reset to active server configuration.');
+      setTimeout(() => setStatusMsg(null), 2500);
+    }
+  };
+
+  // Safe accessor helpers
+  const aggHard = config?.aggressive_index?.hard_filters || {};
+  const aggWeights = config?.aggressive_index?.factor_weights || {};
+  const common = config?.common_rules || {};
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 font-mono">
+      <div className="w-full max-w-4xl bg-[#121212] border border-[#2A2A2A] flex flex-col max-h-[90vh] shadow-2xl">
+        {/* Header */}
+        <div className="px-4 py-3 bg-[#181818] border-b border-[#2A2A2A] flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            <span className="text-[#FF9F1A] font-bold text-sm tracking-wider">
+              [⚙️ EQUIFORGE QUANT CONFIGURATION]
+            </span>
+            <span className="text-[11px] bg-[#222222] text-[#8A8A8A] px-2 py-0.5 border border-[#333333]">
+              Active Hash: <span className="text-[#EDEDED]">{configHash}</span>
+            </span>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-[#8A8A8A] hover:text-[#EDEDED] text-xs px-2 py-1 bg-[#1A1A1A] border border-[#333333]"
+          >
+            ESC / CLOSE [×]
+          </button>
+        </div>
+
+        {/* Sub-nav Tabs */}
+        <div className="flex border-b border-[#2A2A2A] bg-[#0E0E0E] text-xs">
+          <button
+            onClick={() => setActiveTab('params')}
+            className={`px-4 py-2 border-r border-[#2A2A2A] font-bold ${
+              activeTab === 'params'
+                ? 'bg-[#121212] text-[#FF9F1A] border-b-2 border-b-[#FF9F1A]'
+                : 'text-[#8A8A8A] hover:text-[#EDEDED]'
+            }`}
+          >
+            1. PARAMETERS & WEIGHTS
+          </button>
+          <button
+            onClick={() => setActiveTab('diff')}
+            className={`px-4 py-2 border-r border-[#2A2A2A] font-bold flex items-center space-x-2 ${
+              activeTab === 'diff'
+                ? 'bg-[#121212] text-[#FF9F1A] border-b-2 border-b-[#FF9F1A]'
+                : 'text-[#8A8A8A] hover:text-[#EDEDED]'
+            }`}
+          >
+            <span>2. DIFF PREVIEW</span>
+            {previewResult && (
+              <span className="bg-[#1F3A5F] text-[#2D9CFF] text-[10px] px-1.5 py-0.2">
+                +{previewResult.diff.entering.length} / -{previewResult.diff.exiting.length}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => setActiveTab('sensitivity')}
+            className={`px-4 py-2 border-r border-[#2A2A2A] font-bold ${
+              activeTab === 'sensitivity'
+                ? 'bg-[#121212] text-[#FF9F1A] border-b-2 border-b-[#FF9F1A]'
+                : 'text-[#8A8A8A] hover:text-[#EDEDED]'
+            }`}
+          >
+            3. PARAMETER SENSITIVITY TABLE
+          </button>
+        </div>
+
+        {/* Tab Content */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs text-[#EDEDED]">
+          {loading && (
+            <div className="p-4 bg-[#1A1A1A] border border-[#FF9F1A] text-[#FF9F1A] text-center animate-pulse">
+              [⚡ PROCESSING QUANTIATIVE ENGINE REBALANCE MATRIX...]
+            </div>
+          )}
+
+          {statusMsg && !loading && (
+            <div className="p-2 bg-[#1A261A] border border-[#00D26A] text-[#00D26A] text-xs">
+              {statusMsg}
+            </div>
+          )}
+
+          {/* TAB 1: PARAMETERS */}
+          {activeTab === 'params' && config && (
+            <div className="space-y-4">
+              {/* Mandatory Common Rules */}
+              <div className="p-3 bg-[#0E0E0E] border border-[#2A2A2A]">
+                <div className="text-[#FF9F1A] font-bold mb-2 uppercase tracking-wide">
+                  Common Universe Rules (NSE Midcap 100)
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[11px] text-[#8A8A8A] mb-1">Target Constituents (N)</label>
+                    <input
+                      type="number"
+                      value={common.n_constituents || 100}
+                      disabled
+                      className="w-full bg-[#181818] border border-[#2A2A2A] px-2 py-1 text-[#EDEDED] cursor-not-allowed"
+                    />
+                    <span className="text-[10px] text-[#8A8A8A]">Fixed at 100 stocks</span>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#8A8A8A] mb-1">Sector Cap (%)</label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      value={common.sector_cap_pct || 0.25}
+                      onChange={(e) =>
+                        setConfig({
+                          ...config,
+                          common_rules: { ...common, sector_cap_pct: parseFloat(e.target.value) },
+                        })
+                      }
+                      className="w-full bg-[#181818] border border-[#333333] px-2 py-1 text-[#EDEDED] focus:border-[#FF9F1A]"
+                    />
+                    <span className="text-[10px] text-[#8A8A8A]">Max 25 stocks per sector</span>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#8A8A8A] mb-1">Buffer Multiplier</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={common.buffer_multiplier || 1.5}
+                      onChange={(e) =>
+                        setConfig({
+                          ...config,
+                          common_rules: { ...common, buffer_multiplier: parseFloat(e.target.value) },
+                        })
+                      }
+                      className="w-full bg-[#181818] border border-[#333333] px-2 py-1 text-[#EDEDED] focus:border-[#FF9F1A]"
+                    />
+                    <span className="text-[10px] text-[#8A8A8A]">Existing rank ≤ 150 retained</span>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#8A8A8A] mb-1">Market Cap Range (Cr)</label>
+                    <div className="flex items-center space-x-1">
+                      <input
+                        type="number"
+                        value={common.min_mcap_cr || 10000}
+                        disabled
+                        className="w-1/2 bg-[#181818] border border-[#2A2A2A] px-1 py-1 text-[#8A8A8A] text-[11px]"
+                      />
+                      <span>-</span>
+                      <input
+                        type="number"
+                        value={common.max_mcap_cr || 100000}
+                        disabled
+                        className="w-1/2 bg-[#181818] border border-[#2A2A2A] px-1 py-1 text-[#8A8A8A] text-[11px]"
+                      />
+                    </div>
+                    <span className="text-[10px] text-[#8A8A8A]">₹10,000 to ₹1,00,000 Cr</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Hard Filter Thresholds */}
+              <div className="p-3 bg-[#0E0E0E] border border-[#2A2A2A]">
+                <div className="text-[#FF9F1A] font-bold mb-2 uppercase tracking-wide">
+                  Tier 1 Hurdle Thresholds (Aggressive Index)
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[11px] text-[#8A8A8A] mb-1">Min 1Y Beta vs Nifty 500</label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      value={aggHard.beta_min ?? 1.1}
+                      onChange={(e) =>
+                        setConfig({
+                          ...config,
+                          aggressive_index: {
+                            ...config.aggressive_index,
+                            hard_filters: { ...aggHard, beta_min: parseFloat(e.target.value) },
+                          },
+                        })
+                      }
+                      className="w-full bg-[#181818] border border-[#333333] px-2 py-1 text-[#EDEDED] focus:border-[#FF9F1A]"
+                    />
+                    <span className="text-[10px] text-[#8A8A8A]">Current: 1.10</span>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#8A8A8A] mb-1">Min ADX(14) Trend Strength</label>
+                    <input
+                      type="number"
+                      step="1"
+                      value={aggHard.adx_min ?? 20}
+                      onChange={(e) =>
+                        setConfig({
+                          ...config,
+                          aggressive_index: {
+                            ...config.aggressive_index,
+                            hard_filters: { ...aggHard, adx_min: parseFloat(e.target.value) },
+                          },
+                        })
+                      }
+                      className="w-full bg-[#181818] border border-[#333333] px-2 py-1 text-[#EDEDED] focus:border-[#FF9F1A]"
+                    />
+                    <span className="text-[10px] text-[#8A8A8A]">Current: 20 pts</span>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#8A8A8A] mb-1">Max 52W High Distance (%)</label>
+                    <input
+                      type="number"
+                      step="1"
+                      value={aggHard.high_52w_distance_pct ?? 15}
+                      onChange={(e) =>
+                        setConfig({
+                          ...config,
+                          aggressive_index: {
+                            ...config.aggressive_index,
+                            hard_filters: {
+                              ...aggHard,
+                              high_52w_distance_pct: parseFloat(e.target.value),
+                            },
+                          },
+                        })
+                      }
+                      className="w-full bg-[#181818] border border-[#333333] px-2 py-1 text-[#EDEDED] focus:border-[#FF9F1A]"
+                    />
+                    <span className="text-[10px] text-[#8A8A8A]">Within -15% of peak</span>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#8A8A8A] mb-1">Fundamental Filters</label>
+                    <div className="flex items-center space-x-2 mt-1">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(aggHard.enforce_fundamentals)}
+                        onChange={(e) =>
+                          setConfig({
+                            ...config,
+                            aggressive_index: {
+                              ...config.aggressive_index,
+                              hard_filters: {
+                                ...aggHard,
+                                enforce_fundamentals: e.target.checked,
+                              },
+                            },
+                          })
+                        }
+                        className="accent-[#FF9F1A] w-4 h-4"
+                      />
+                      <span className="text-[11px] text-[#EDEDED]">Enforce ROE &gt; 12% &amp; Sales CAGR</span>
+                    </div>
+                    <span className="text-[10px] text-[#8A8A8A]">Optional via config</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Multi-Factor Weights */}
+              <div className="p-3 bg-[#0E0E0E] border border-[#2A2A2A]">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[#FF9F1A] font-bold uppercase tracking-wide">
+                    Multi-Factor Cross-Sectional Weights (Aggressive)
+                  </span>
+                  <span className="text-[11px] text-[#8A8A8A]">
+                    Total:{' '}
+                    {(
+                      ((aggWeights.momentum || 0) +
+                        (aggWeights.growth || 0) +
+                        (aggWeights.quality || 0) +
+                        (aggWeights.technical_trend || 0) +
+                        (aggWeights.beta_volatility || 0) +
+                        (aggWeights.value || 0)) *
+                      100
+                    ).toFixed(0)}
+                    %
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
+                  {[
+                    { key: 'momentum', label: 'Momentum', defaultVal: 0.3 },
+                    { key: 'growth', label: 'Growth', defaultVal: 0.25 },
+                    { key: 'quality', label: 'Quality', defaultVal: 0.15 },
+                    { key: 'technical_trend', label: 'Tech Trend', defaultVal: 0.15 },
+                    { key: 'beta_volatility', label: 'Beta/Vol', defaultVal: 0.1 },
+                    { key: 'value', label: 'Value', defaultVal: 0.05 },
+                  ].map((f) => (
+                    <div key={f.key} className="bg-[#141414] p-2 border border-[#222222]">
+                      <div className="text-[10px] text-[#8A8A8A] uppercase">{f.label}</div>
+                      <input
+                        type="number"
+                        step="0.05"
+                        min="0"
+                        max="1"
+                        value={aggWeights[f.key] ?? f.defaultVal}
+                        onChange={(e) =>
+                          setConfig({
+                            ...config,
+                            aggressive_index: {
+                              ...config.aggressive_index,
+                              factor_weights: {
+                                ...aggWeights,
+                                [f.key]: parseFloat(e.target.value) || 0,
+                              },
+                            },
+                          })
+                        }
+                        className="w-full bg-[#1C1C1C] border border-[#333333] px-1 py-1 text-[#EDEDED] text-xs mt-1"
+                      />
+                      <div className="text-[9px] text-[#FF9F1A] mt-0.5 text-right">
+                        {Math.round((aggWeights[f.key] ?? f.defaultVal) * 100)}%
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: DIFF PREVIEW */}
+          {activeTab === 'diff' && (
+            <div className="space-y-4">
+              {!previewResult ? (
+                <div className="p-6 text-center text-[#8A8A8A] border border-dashed border-[#333333]">
+                  No preview generated yet. Adjust parameters and click{' '}
+                  <span className="text-[#FF9F1A] font-bold">[ PREVIEW CHANGES ]</span> below.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Summary Bar */}
+                  <div className="grid grid-cols-4 gap-2 bg-[#161616] p-3 border border-[#2A2A2A]">
+                    <div>
+                      <span className="text-[#8A8A8A] text-[10px] uppercase block">Config Hashes</span>
+                      <span className="text-xs text-[#EDEDED]">
+                        {previewResult.diff.hash_before} →{' '}
+                        <b className="text-[#FF9F1A]">{previewResult.diff.hash_after}</b>
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[#8A8A8A] text-[10px] uppercase block">Tier 1 Champions</span>
+                      <span className="text-xs text-[#00D26A] font-bold">
+                        {previewResult.t1_count} stocks
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[#8A8A8A] text-[10px] uppercase block">Tier 2 Safety Net</span>
+                      <span className="text-xs text-[#FF9F1A] font-bold">
+                        {previewResult.t2_count} stocks
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[#8A8A8A] text-[10px] uppercase block">Turnover Additions</span>
+                      <span className="text-xs text-[#2D9CFF] font-bold">
+                        {previewResult.diff.entering.length} New Stocks
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Entering Stocks */}
+                  <div>
+                    <div className="text-[#00D26A] font-bold text-xs mb-1 flex items-center space-x-2">
+                      <span>▲ ENTERING CONSTITUENTS ({previewResult.diff.entering.length})</span>
+                    </div>
+                    {previewResult.diff.entering.length === 0 ? (
+                      <div className="text-[11px] text-[#8A8A8A] italic">No new additions.</div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 max-h-[160px] overflow-y-auto pr-1">
+                        {previewResult.diff.entering.map((s) => (
+                          <div
+                            key={s.ticker}
+                            className="bg-[#142217] border border-[#00D26A]/40 px-2 py-1 flex items-center justify-between text-xs"
+                          >
+                            <div>
+                              <b className="text-[#00D26A]">{s.ticker}</b>{' '}
+                              <span className="text-[#8A8A8A] text-[10px]">({s.sector})</span>
+                            </div>
+                            <span className="text-[10px] bg-[#00D26A]/20 text-[#00D26A] px-1">
+                              {s.tier} • Score {s.score}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Exiting Stocks */}
+                  <div>
+                    <div className="text-[#FF3B30] font-bold text-xs mb-1 flex items-center space-x-2">
+                      <span>▼ EXITING CONSTITUENTS ({previewResult.diff.exiting.length})</span>
+                    </div>
+                    {previewResult.diff.exiting.length === 0 ? (
+                      <div className="text-[11px] text-[#8A8A8A] italic">No deletions.</div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 max-h-[160px] overflow-y-auto pr-1">
+                        {previewResult.diff.exiting.map((s) => (
+                          <div
+                            key={s.ticker}
+                            className="bg-[#241515] border border-[#FF3B30]/40 px-2 py-1 flex items-center justify-between text-xs"
+                          >
+                            <div>
+                              <b className="text-[#FF3B30]">{s.ticker}</b>{' '}
+                              <span className="text-[#8A8A8A] text-[10px]">({s.sector})</span>
+                            </div>
+                            <span className="text-[10px] bg-[#FF3B30]/20 text-[#FF3B30] px-1">
+                              {s.tier} • Score {s.score}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: SENSITIVITY TABLE */}
+          {activeTab === 'sensitivity' && (
+            <div className="space-y-3">
+              <div className="text-xs text-[#8A8A8A]">
+                Parameter Sensitivity Grid: Evaluates how moving each parameter ±1 step impacts constituent selection. Any parameter with 0 constituent changes is flagged as <span className="text-[#FF3B30] font-bold">NOT WIRED?</span>.
+              </div>
+
+              <div className="border border-[#2A2A2A] overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-[#181818] text-[#FF9F1A] border-b border-[#2A2A2A]">
+                    <tr>
+                      <th className="p-2 border-r border-[#2A2A2A]">PARAMETER</th>
+                      <th className="p-2 border-r border-[#2A2A2A] text-right">CURRENT</th>
+                      <th className="p-2 border-r border-[#2A2A2A] text-right">-1 STEP</th>
+                      <th className="p-2 border-r border-[#2A2A2A] text-right">+1 STEP</th>
+                      <th className="p-2 border-r border-[#2A2A2A] text-right">STOCKS SHIFTED</th>
+                      <th className="p-2 text-center">STATUS</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#222222]">
+                    {sensitivityData.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="p-4 text-center text-[#8A8A8A]">
+                          Calculating sensitivity impact matrix across all parameters...
+                        </td>
+                      </tr>
+                    ) : (
+                      sensitivityData.map((row) => (
+                        <tr key={row.parameter} className="hover:bg-[#1A1A1A]">
+                          <td className="p-2 border-r border-[#2A2A2A] text-[#EDEDED] font-bold">
+                            {row.label}
+                          </td>
+                          <td className="p-2 border-r border-[#2A2A2A] text-right text-[#FF9F1A]">
+                            {String(row.current_value)}
+                          </td>
+                          <td className="p-2 border-r border-[#2A2A2A] text-right text-[#8A8A8A]">
+                            {String(row.step_down)} ({row.down_change_count} Δ)
+                          </td>
+                          <td className="p-2 border-r border-[#2A2A2A] text-right text-[#8A8A8A]">
+                            {String(row.step_up)} ({row.up_change_count} Δ)
+                          </td>
+                          <td className="p-2 border-r border-[#2A2A2A] text-right font-bold text-[#EDEDED]">
+                            {row.up_change_count + row.down_change_count} stocks
+                          </td>
+                          <td className="p-2 text-center">
+                            {row.status === 'ACTIVE' ? (
+                              <span className="px-1.5 py-0.5 bg-[#00D26A]/20 text-[#00D26A] text-[10px] font-bold border border-[#00D26A]/40">
+                                ACTIVE
+                              </span>
+                            ) : (
+                              <span className="px-1.5 py-0.5 bg-[#FF3B30]/20 text-[#FF3B30] text-[10px] font-bold border border-[#FF3B30]/40">
+                                NOT WIRED?
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer Actions */}
+        <div className="px-4 py-3 bg-[#181818] border-t border-[#2A2A2A] flex items-center justify-between">
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={handleReset}
+              disabled={loading || refreshing}
+              className="px-3 py-1.5 text-xs text-[#8A8A8A] hover:text-[#EDEDED] bg-[#141414] border border-[#2A2A2A]"
+            >
+              [ RESET DEFAULTS ]
+            </button>
+            <button
+              onClick={handleRefreshData}
+              disabled={loading || refreshing}
+              className="px-3 py-1.5 text-xs text-[#FF9F1A] hover:bg-[#FF9F1A]/10 bg-[#141414] border border-[#FF9F1A]/50 flex items-center gap-1.5 font-bold tabular-nums"
+              title="Incrementally download missing days and update data freshness"
+            >
+              <span>{refreshing ? '🔄 REFRESHING DATA...' : '🔄 REFRESH DATA'}</span>
+            </button>
+          </div>
+
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={handlePreview}
+              disabled={loading}
+              className="px-4 py-1.5 text-xs font-bold bg-[#1F3A5F] text-[#2D9CFF] hover:bg-[#254673] border border-[#2D9CFF]"
+            >
+              [ PREVIEW CHANGES ]
+            </button>
+
+            {!showConfirm ? (
+              <button
+                onClick={() => setShowConfirm(true)}
+                disabled={loading}
+                className="px-4 py-1.5 text-xs font-bold bg-[#00D26A] text-black hover:bg-[#00E575]"
+              >
+                [ APPLY &amp; REBUILD ]
+              </button>
+            ) : (
+              <div className="flex items-center space-x-1">
+                <button
+                  onClick={handleApply}
+                  disabled={loading}
+                  className="px-3 py-1.5 text-xs font-bold bg-[#FF3B30] text-white animate-pulse"
+                >
+                  CONFIRM REBUILD?
+                </button>
+                <button
+                  onClick={() => setShowConfirm(false)}
+                  className="px-2 py-1.5 text-xs text-[#8A8A8A] bg-[#222222]"
+                >
+                  CANCEL
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

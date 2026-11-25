@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+
+# Data caches & temporary binary files
+data/cache/
+*.pkl
+data/*.pkl
+data/sensitivity_cache.json
+scratch/
+
+# Local tools & Node dependencies
+.tools/
+frontend/node_modules/
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment & IDE
+.env
+.env.local
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Optional build outputs (uncomment if you do not want to track compiled frontend)
+# frontend/dist/
