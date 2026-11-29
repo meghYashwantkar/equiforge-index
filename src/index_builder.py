@@ -5,15 +5,15 @@ Implements:
 2. Zero hardcoded thresholds: every threshold, weight, N, band, buffer and sector cap comes from config.
 3. Deterministic Config Hashing (SHA256) for cache invalidation.
 4. Tiered Filling (Tier 1 Champions -> Tier 2 Safety Net).
-5. 1.5x Buffer retention rule and 25-stock Sector Cap enforcement.
-6. Portfolio Fundamentals calculation (equal-weighted average of 100 stocks).
+5. 1.2x Buffer retention rule and 12-stock Sector Cap enforcement.
+6. Portfolio Fundamentals calculation (equal-weighted average of 50 stocks).
 """
 
 import os
 import sys
 import json
 import hashlib
-from typing import List, Dict, Set, Any, Tuple, Optional
+from typing import List, Dict, Set, Any, Tuple, Optional, Union
 from datetime import datetime, timezone, timedelta
 import numpy as np
 import pandas as pd
@@ -24,21 +24,22 @@ if ROOT_DIR not in sys.path:
 
 from src.indicators import (
     calculate_sma,
-    calculate_rsi,
-    calculate_adx,
     calculate_atr,
     calculate_beta,
     calculate_rolling_volatility,
-    calculate_roc_12_1
+    calculate_roc_12_1,
+    calculate_52w_high_distance
 )
 from src.filters import (
+    filter_universe_common,
     classify_universe_aggressive_tiered,
     classify_universe_volatile_tiered,
     generate_plain_english_reason
 )
 from src.scoring import (
     compute_aggressive_scores,
-    compute_volatile_scores
+    compute_volatile_high_scores,
+    compute_volatile_low_scores
 )
 
 
@@ -193,8 +194,9 @@ def build_index(
     data: Dict[str, Any],
     index_type: str = "aggressive",
     volatile_mode: str = "high",
-    as_of_date: Optional[pd.Timestamp] = None,
-    existing_constituents: Optional[Set[str]] = None
+    as_of_date: Optional[Union[pd.Timestamp, str]] = None,
+    existing_constituents: Optional[Set[str]] = None,
+    is_historical: Optional[bool] = None
 ) -> Dict[str, Any]:
     """
     Pure Function: Constructs index constituents and portfolio fundamentals
@@ -208,14 +210,10 @@ def build_index(
     - sector_cap_pct
     - buffer_multiplier
     - factor_weights
-    - hard_filters thresholds (beta, adx, 52w distance, fundamentals)
+    - hard_filters thresholds (beta, 52w distance, fundamentals)
     """
     common = config.get("common_rules", {})
     n_constituents = int(common.get("n_constituents", 100))
-    min_mcap_cr = float(common.get("min_mcap_cr", 10000.0))
-    max_mcap_cr = float(common.get("max_mcap_cr", 100000.0))
-    min_turnover_cr = float(common.get("min_avg_turnover_cr", 5.0))
-    min_hist_days = int(common.get("min_history_days", 252))
     sector_cap_pct = float(common.get("sector_cap_pct", 0.25))
     buffer_multiplier = float(common.get("buffer_multiplier", 1.5))
 
@@ -232,34 +230,22 @@ def build_index(
     if as_of_date is not None:
         bench_close = bench_close.loc[:as_of_date]
 
+    # Determine whether this evaluation is historical
+    if is_historical is None:
+        if as_of_date is not None:
+            max_dt = max((df.index.max() for df in stock_dfs.values() if not df.empty), default=pd.Timestamp.now())
+            is_historical = bool(pd.Timestamp(as_of_date) < (max_dt - pd.Timedelta(days=10)))
+        else:
+            is_historical = False
+
     # Step 1: Slice historical data & apply common mandatory eligibility filters
-    sliced_dfs = {}
-    common_eligible = []
-
-    for ticker, df in stock_dfs.items():
-        sub_df = df.loc[:as_of_date] if as_of_date is not None else df
-        if len(sub_df) < min_hist_days:
-            continue
-
-        c_ser = sub_df["Close"]
-        v_ser = sub_df["Volume"]
-        curr_p = float(c_ser.iloc[-1])
-        shares = float(shares_map.get(ticker, 1e8))
-        mcap_cr = (curr_p * shares) / 1e7
-
-        # Check market cap band (strictly enforced)
-        if not (min_mcap_cr <= mcap_cr <= max_mcap_cr):
-            continue
-
-        # Check 3-month liquidity turnover (63 trading days)
-        window = min(len(c_ser), 63)
-        daily_turnover_cr = (c_ser.iloc[-window:] * v_ser.iloc[-window:]) / 1e7
-        avg_turnover = float(daily_turnover_cr.mean())
-        if avg_turnover < min_turnover_cr:
-            continue
-
-        sliced_dfs[ticker] = sub_df
-        common_eligible.append(ticker)
+    common_eligible = filter_universe_common(
+        stock_dfs=stock_dfs,
+        config=config,
+        is_historical=is_historical,
+        as_of_date=as_of_date
+    )
+    sliced_dfs = {t: (stock_dfs[t].loc[:as_of_date] if as_of_date is not None else stock_dfs[t]) for t in common_eligible}
 
     # Step 2: Classify into Tier 1 and Tier 2, and compute composite scores
     if index_type == "aggressive":
@@ -280,7 +266,8 @@ def build_index(
             bench_close=bench_close,
             candidate_tickers=all_candidates,
             fundamentals=fundamentals,
-            weights_config=agg_cfg.get("factor_weights")
+            weights_config=agg_cfg.get("factor_weights"),
+            sector_neutral=common.get("sector_neutral_zscore", False)
         )
     else:  # Volatile index
         vol_cfg = config.get("volatile_index", {})
@@ -289,21 +276,33 @@ def build_index(
             stock_dfs=sliced_dfs,
             candidate_tickers=common_eligible,
             mode=mode,
-            config=config
+            config=config,
+            fundamentals=fundamentals
         )
         all_candidates = list(dict.fromkeys(t1_tickers + t2_tickers))
         if not all_candidates:
             all_candidates = common_eligible
 
-        weights = vol_cfg.get("high_mode_weights") if mode == "high" else vol_cfg.get("low_mode_weights")
-        ranked_df = compute_volatile_scores(
-            stock_dfs=sliced_dfs,
-            bench_close=bench_close,
-            candidate_tickers=all_candidates,
-            fundamentals=fundamentals,
-            mode=mode,
-            weights_config=weights
-        )
+        if mode == "high":
+            weights = vol_cfg.get("high_mode_weights")
+            ranked_df = compute_volatile_high_scores(
+                stock_dfs=sliced_dfs,
+                bench_close=bench_close,
+                candidate_tickers=all_candidates,
+                fundamentals=fundamentals,
+                weights_config=weights,
+                sector_neutral=common.get("sector_neutral_zscore", False)
+            )
+        else:
+            weights = vol_cfg.get("low_mode_weights")
+            ranked_df = compute_volatile_low_scores(
+                stock_dfs=sliced_dfs,
+                bench_close=bench_close,
+                candidate_tickers=all_candidates,
+                fundamentals=fundamentals,
+                weights_config=weights,
+                sector_neutral=common.get("sector_neutral_zscore", False)
+            )
 
     # Order by tier: Tier 1 sorted by score, then Tier 2 sorted by score
     ranked_df["tier"] = ranked_df["ticker"].map(lambda t: tier_map.get(t, "T2"))
@@ -323,9 +322,10 @@ def build_index(
         sector_cap_pct=sector_cap_pct
     )
 
-    # Ensure EXACTLY n_constituents (fallback to any remaining eligible stocks with Close > 200-DMA if needed)
+    # Ensure EXACTLY n_constituents (tiered filling fallback)
     if len(selected_tickers) < n_constituents:
         selected_set = set(selected_tickers)
+        # Priority 1: common eligible stocks with Close > 200-DMA
         for ticker in common_eligible:
             if len(selected_tickers) >= n_constituents:
                 break
@@ -336,6 +336,32 @@ def build_index(
                     if float(c.iloc[-1]) > float(c.iloc[-200:].mean()):
                         selected_tickers.append(ticker)
                         selected_set.add(ticker)
+
+        # Priority 2: remaining common eligible stocks ordered by Close / 200-DMA proximity
+        if len(selected_tickers) < n_constituents:
+            remaining_eligible = [t for t in common_eligible if t not in selected_set]
+            def _ratio(t):
+                sub = sliced_dfs.get(t)
+                if sub is not None and len(sub) >= 200:
+                    c = sub["Close"]
+                    m = float(c.iloc[-200:].mean())
+                    return float(c.iloc[-1]) / m if m > 0 else 0.0
+                return 0.0
+            remaining_eligible.sort(key=_ratio, reverse=True)
+            for ticker in remaining_eligible:
+                if len(selected_tickers) >= n_constituents:
+                    break
+                selected_tickers.append(ticker)
+                selected_set.add(ticker)
+
+        # Priority 3: any remaining universe stocks if still under n_constituents
+        if len(selected_tickers) < n_constituents:
+            for ticker in stock_dfs.keys():
+                if len(selected_tickers) >= n_constituents:
+                    break
+                if ticker not in selected_set:
+                    selected_tickers.append(ticker)
+                    selected_set.add(ticker)
 
     # Re-trim to exact N if over
     selected_tickers = selected_tickers[:n_constituents]
@@ -372,25 +398,33 @@ def build_index(
         ret_1m = round(float(m_val.get("ret_1m", 0.0) * 100.0), 2)
         ret_12m = round(float(m_val.get("ret_12m", 0.0) * 100.0), 2)
         beta_val = round(float(m_val.get("beta_1y", 1.0)), 2)
-        adx_val = round(float(m_val.get("adx", 20.0)), 1)
-        rsi_val = round(float(calculate_rsi(sub_df["Close"], 14).iloc[-1]), 1) if sub_df is not None and len(sub_df) >= 30 else 50.0
         atr_pct_val = round(float(calculate_atr(sub_df["High"].iloc[-40:], sub_df["Low"].iloc[-40:], sub_df["Close"].iloc[-40:], 14).iloc[-1] / curr_price * 100.0), 2) if sub_df is not None and curr_price > 0 else 2.0
         vol_val = round(float(calculate_rolling_volatility(sub_df["Close"], 252).iloc[-1] * 100.0), 1) if sub_df is not None and len(sub_df) >= 252 else 25.0
         dist_52w_val = round(float(m_val.get("dist_52w_high", 0.0) * 100.0), 1)
 
-        # Fundamentals
+        # Fundamentals (None if missing/unavailable)
         fund = fundamentals.get(ticker, {})
-        pe_val = round(float(fund.get("pe", 25.0)), 1)
-        pb_val = round(float(fund.get("pb", 4.0)), 2)
-        div_yield_val = round(float(fund.get("dividend_yield", 1.2)), 2)
-        roe_val = round(float(fund.get("roe", 16.0)), 1)
-        roce_val = round(float(fund.get("roce", 18.0)), 1)
-        de_val = round(float(fund.get("debt_to_equity", 0.5)), 2)
-        ic_val = round(float(fund.get("interest_coverage", 6.0)), 1)
-        npm_val = round(float(fund.get("net_profit_margin", 12.0)), 1)
-        eps_g_val = round(float(fund.get("eps_cagr_3y", 14.0)), 1)
-        sales_g_val = round(float(fund.get("sales_cagr_3y", 12.0)), 1)
-        peg_val = round(float(fund.get("peg_ratio", 1.5)), 2)
+
+        def _get_f(k: str, dec: int = 1) -> Optional[float]:
+            v = fund.get(k)
+            if v is None or pd.isna(v):
+                return None
+            try:
+                return round(float(v), dec)
+            except (ValueError, TypeError):
+                return None
+
+        pe_val = _get_f("pe", 1)
+        pb_val = _get_f("pb", 2)
+        div_yield_val = _get_f("dividend_yield", 2)
+        roe_val = _get_f("roe", 1)
+        roce_val = _get_f("roce", 1)
+        de_val = _get_f("debt_to_equity", 2)
+        ic_val = _get_f("interest_coverage", 1)
+        npm_val = _get_f("net_profit_margin", 1)
+        eps_g_val = _get_f("eps_cagr_3y", 1)
+        sales_g_val = _get_f("sales_cagr_3y", 1)
+        peg_val = _get_f("peg_ratio", 2)
 
         constituents.append({
             "rank": rank_idx,
@@ -407,8 +441,6 @@ def build_index(
             "chg_1m": ret_1m,
             "chg_12m": ret_12m,
             "beta": beta_val,
-            "adx": adx_val,
-            "rsi": rsi_val,
             "atr_pct": atr_pct_val,
             "vol_252d": vol_val,
             "dist_52w_high": dist_52w_val,
@@ -427,10 +459,10 @@ def build_index(
             "peg_ratio": peg_val
         })
 
-    # Step 5: Portfolio Fundamentals (Equal-Weighted Average of the 100 stocks)
-    def _avg(key: str) -> float:
+    # Step 5: Portfolio Fundamentals (Equal-Weighted Average of available stocks)
+    def _avg(key: str) -> Optional[float]:
         vals = [c[key] for c in constituents if c.get(key) is not None]
-        return round(float(np.mean(vals)), 2) if vals else 0.0
+        return round(float(np.mean(vals)), 2) if vals else None
 
     portfolio_fundamentals = {
         "pe": _avg("pe"),

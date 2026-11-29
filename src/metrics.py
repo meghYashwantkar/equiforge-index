@@ -233,7 +233,7 @@ def compute_comprehensive_metrics(
     periods_per_year: int = 252
 ) -> Dict[str, Any]:
     """
-    Generates a full institutional performance tear-sheet dictionary:
+    Generates a full academic performance tear-sheet dictionary:
     - Inception & End dates, Total Days, Years
     - Strategy CAGR (Gross and Net)
     - Benchmark CAGR

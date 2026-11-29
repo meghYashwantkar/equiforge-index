@@ -18,6 +18,8 @@ interface OverviewTabProps {
   loading: boolean;
   error: string | null;
   onSelectStock?: (ticker: string) => void;
+  benchmarkName?: string;
+  displayBenchmark?: string;
 }
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({
@@ -25,6 +27,8 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   loading,
   error,
   onSelectStock,
+  benchmarkName = 'Nifty 500',
+  displayBenchmark = 'NIFTY500',
 }) => {
   const [analyticsOpen, setAnalyticsOpen] = useState<boolean>(true);
   const [analyticsSubTab, setAnalyticsSubTab] = useState<'returns' | 'factors' | 'composition'>('returns');
@@ -91,11 +95,13 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       )}
 
       {/* ROW 2: PRIMARY ECHARTS TIME SERIES CHART */}
-      <div className="h-[420px]">
+      <div className="h-[430px]">
         <IndexChart
           series={series}
           drawdowns={drawdowns}
           indexName={info.name}
+          benchmarkName={benchmarkName || info.benchmark_name || 'Nifty 500'}
+          benchmarkKey={displayBenchmark || info.benchmark_key || 'NIFTY500'}
         />
       </div>
 
@@ -108,7 +114,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               Top 10 Sectors
             </span>
             <span className="text-[11px] text-[#8A8A8A]">
-              Max Cap: 25 stocks (25.00%)
+              Max Cap: 12 stocks (25.00%)
             </span>
           </div>
           <div className="h-[260px] w-full">
@@ -132,7 +138,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               <div className="flex items-center justify-between py-1.5 border-b border-[#1C1C1C]">
                 <span className="text-[#8A8A8A]">Portfolio Holdings</span>
                 <span className="text-[#EDEDED] font-semibold">
-                  {health.n_constituents} stocks (1.00% each)
+                  {health.n_constituents} stocks (2.00% each)
                 </span>
               </div>
 
@@ -174,7 +180,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
 
           <div className="mt-4 p-2.5 bg-[#0B0B0B] border border-[#222222] rounded-[2px] text-[11px] text-[#8A8A8A] leading-relaxed">
             Every stock is re-evaluated quarterly against ₹10k–₹100k Cr market cap and ₹5 Cr minimum daily turnover.
-            Weights are systematically reset to 1.00% equal weighting.
+            Weights are systematically reset to 2.00% equal weighting.
           </div>
         </div>
       </div>

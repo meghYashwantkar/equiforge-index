@@ -113,7 +113,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleApply = async () => {
     try {
       setLoading(true);
-      setStatusMsg('Applying config & reconstituting index across 100 stocks...');
+      setStatusMsg('Applying config & reconstituting index across 50 stocks...');
       const res = await applyConfigChanges(config, indexType, mode);
       setShowConfirm(false);
       setStatusMsg('Index rebuilt successfully!');
@@ -145,6 +145,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const aggHard = config?.aggressive_index?.hard_filters || {};
   const aggWeights = config?.aggressive_index?.factor_weights || {};
   const common = config?.common_rules || {};
+
+  // Compute total factor weight
+  const rawWeightSum =
+    (aggWeights.growth ?? 30) +
+    (aggWeights.quality ?? 25) +
+    (aggWeights.momentum ?? 20) +
+    (aggWeights.value ?? 10) +
+    (aggWeights.risk_beta ?? 10) +
+    (aggWeights.trend ?? 5);
+  const totalWeightPct = rawWeightSum <= 1.05 ? rawWeightSum * 100 : rawWeightSum;
+  const isWeightsValid = Math.abs(totalWeightPct - 100.0) <= 0.05;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 font-mono">
@@ -233,11 +244,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <label className="block text-[11px] text-[#8A8A8A] mb-1">Target Constituents (N)</label>
                     <input
                       type="number"
-                      value={common.n_constituents || 100}
+                      value={common.n_constituents || 50}
                       disabled
                       className="w-full bg-[#181818] border border-[#2A2A2A] px-2 py-1 text-[#EDEDED] cursor-not-allowed"
                     />
-                    <span className="text-[10px] text-[#8A8A8A]">Fixed at 100 stocks</span>
+                    <span className="text-[10px] text-[#8A8A8A]">Fixed at 50 stocks</span>
                   </div>
                   <div>
                     <label className="block text-[11px] text-[#8A8A8A] mb-1">Sector Cap (%)</label>
@@ -253,14 +264,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }
                       className="w-full bg-[#181818] border border-[#333333] px-2 py-1 text-[#EDEDED] focus:border-[#FF9F1A]"
                     />
-                    <span className="text-[10px] text-[#8A8A8A]">Max 25 stocks per sector</span>
+                    <span className="text-[10px] text-[#8A8A8A]">Max 12 stocks per sector (25%)</span>
                   </div>
                   <div>
                     <label className="block text-[11px] text-[#8A8A8A] mb-1">Buffer Multiplier</label>
                     <input
                       type="number"
                       step="0.1"
-                      value={common.buffer_multiplier || 1.5}
+                      value={common.buffer_multiplier || 1.2}
                       onChange={(e) =>
                         setConfig({
                           ...config,
@@ -310,7 +321,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           ...config,
                           aggressive_index: {
                             ...config.aggressive_index,
-                            hard_filters: { ...aggHard, beta_min: parseFloat(e.target.value) },
+                            hard_filters: { ...aggHard, beta_min: parseFloat(e.target.value) || 1.1 },
                           },
                         })
                       }
@@ -319,30 +330,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <span className="text-[10px] text-[#8A8A8A]">Current: 1.10</span>
                   </div>
                   <div>
-                    <label className="block text-[11px] text-[#8A8A8A] mb-1">Min ADX(14) Trend Strength</label>
+                    <label className="block text-[11px] text-[#8A8A8A] mb-1">Min Return on Equity (ROE %)</label>
                     <input
                       type="number"
                       step="1"
-                      value={aggHard.adx_min ?? 20}
-                      onChange={(e) =>
+                      value={aggHard.roe_min ? (aggHard.roe_min > 1 ? aggHard.roe_min : aggHard.roe_min * 100) : 12}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 12;
                         setConfig({
                           ...config,
                           aggressive_index: {
                             ...config.aggressive_index,
-                            hard_filters: { ...aggHard, adx_min: parseFloat(e.target.value) },
+                            hard_filters: { ...aggHard, roe_min: val > 1 ? val / 100 : val },
                           },
-                        })
-                      }
+                        });
+                      }}
                       className="w-full bg-[#181818] border border-[#333333] px-2 py-1 text-[#EDEDED] focus:border-[#FF9F1A]"
                     />
-                    <span className="text-[10px] text-[#8A8A8A]">Current: 20 pts</span>
+                    <span className="text-[10px] text-[#8A8A8A]">Hurdle: &gt; 12%</span>
                   </div>
                   <div>
-                    <label className="block text-[11px] text-[#8A8A8A] mb-1">Max 52W High Distance (%)</label>
+                    <label className="block text-[11px] text-[#8A8A8A] mb-1">Max Debt / Equity Ratio</label>
                     <input
                       type="number"
-                      step="1"
-                      value={aggHard.high_52w_distance_pct ?? 15}
+                      step="0.1"
+                      value={aggHard.max_debt_to_equity ?? 1.5}
                       onChange={(e) =>
                         setConfig({
                           ...config,
@@ -350,14 +362,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             ...config.aggressive_index,
                             hard_filters: {
                               ...aggHard,
-                              high_52w_distance_pct: parseFloat(e.target.value),
+                              max_debt_to_equity: parseFloat(e.target.value) || 1.5,
                             },
                           },
                         })
                       }
                       className="w-full bg-[#181818] border border-[#333333] px-2 py-1 text-[#EDEDED] focus:border-[#FF9F1A]"
                     />
-                    <span className="text-[10px] text-[#8A8A8A]">Within -15% of peak</span>
+                    <span className="text-[10px] text-[#8A8A8A]">Ceiling: &lt; 1.5x</span>
                   </div>
                   <div>
                     <label className="block text-[11px] text-[#8A8A8A] mb-1">Fundamental Filters</label>
@@ -379,9 +391,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         }
                         className="accent-[#FF9F1A] w-4 h-4"
                       />
-                      <span className="text-[11px] text-[#EDEDED]">Enforce ROE &gt; 12% &amp; Sales CAGR</span>
+                      <span className="text-[11px] text-[#EDEDED]">Enforce ROE &amp; Sales CAGR</span>
                     </div>
-                    <span className="text-[10px] text-[#8A8A8A]">Optional via config</span>
+                    <span className="text-[10px] text-[#8A8A8A]">Positive 3Y growth</span>
                   </div>
                 </div>
               </div>
@@ -392,56 +404,106 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <span className="text-[#FF9F1A] font-bold uppercase tracking-wide">
                     Multi-Factor Cross-Sectional Weights (Aggressive)
                   </span>
-                  <span className="text-[11px] text-[#8A8A8A]">
-                    Total:{' '}
-                    {(
-                      ((aggWeights.momentum || 0) +
-                        (aggWeights.growth || 0) +
-                        (aggWeights.quality || 0) +
-                        (aggWeights.technical_trend || 0) +
-                        (aggWeights.beta_volatility || 0) +
-                        (aggWeights.value || 0)) *
-                      100
-                    ).toFixed(0)}
-                    %
+                  <span className={`text-[11px] font-bold ${isWeightsValid ? 'text-[#00D26A]' : 'text-[#FF3B30]'}`}>
+                    Total: {Math.round(totalWeightPct)}% {isWeightsValid ? '✓' : '(Must be 100%)'}
                   </span>
                 </div>
+
+                {!isWeightsValid && (
+                  <div className="mb-3 p-2 bg-[#2D1515] border border-[#FF3B30] text-[#FF3B30] text-xs font-bold flex items-center space-x-2">
+                    <span>⚠️ Factor weights sum to {Math.round(totalWeightPct)}% — must sum to exactly 100% to save or rebalance!</span>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
                   {[
-                    { key: 'momentum', label: 'Momentum', defaultVal: 0.3 },
-                    { key: 'growth', label: 'Growth', defaultVal: 0.25 },
-                    { key: 'quality', label: 'Quality', defaultVal: 0.15 },
-                    { key: 'technical_trend', label: 'Tech Trend', defaultVal: 0.15 },
-                    { key: 'beta_volatility', label: 'Beta/Vol', defaultVal: 0.1 },
-                    { key: 'value', label: 'Value', defaultVal: 0.05 },
-                  ].map((f) => (
-                    <div key={f.key} className="bg-[#141414] p-2 border border-[#222222]">
-                      <div className="text-[10px] text-[#8A8A8A] uppercase">{f.label}</div>
-                      <input
-                        type="number"
-                        step="0.05"
-                        min="0"
-                        max="1"
-                        value={aggWeights[f.key] ?? f.defaultVal}
-                        onChange={(e) =>
-                          setConfig({
-                            ...config,
-                            aggressive_index: {
-                              ...config.aggressive_index,
-                              factor_weights: {
-                                ...aggWeights,
-                                [f.key]: parseFloat(e.target.value) || 0,
+                    { key: 'growth', label: 'Growth', defaultVal: 30 },
+                    { key: 'quality', label: 'Quality', defaultVal: 25 },
+                    { key: 'momentum', label: 'Momentum', defaultVal: 20 },
+                    { key: 'value', label: 'Value', defaultVal: 10 },
+                    { key: 'risk_beta', label: 'Risk/Beta', defaultVal: 10 },
+                    { key: 'trend', label: 'Trend', defaultVal: 5 },
+                  ].map((f) => {
+                    const rawVal = aggWeights[f.key] ?? f.defaultVal;
+                    const displayVal = rawVal <= 1 ? Math.round(rawVal * 100) : Math.round(rawVal);
+                    return (
+                      <div key={f.key} className="bg-[#141414] p-2 border border-[#222222]">
+                        <div className="text-[10px] text-[#8A8A8A] uppercase font-bold">{f.label}</div>
+                        <input
+                          type="number"
+                          step="5"
+                          min="0"
+                          max="100"
+                          value={displayVal}
+                          onChange={(e) => {
+                            const val = parseFloat(e.target.value) || 0;
+                            setConfig({
+                              ...config,
+                              aggressive_index: {
+                                ...config.aggressive_index,
+                                factor_weights: {
+                                  ...aggWeights,
+                                  [f.key]: val,
+                                },
                               },
-                            },
-                          })
-                        }
-                        className="w-full bg-[#1C1C1C] border border-[#333333] px-1 py-1 text-[#EDEDED] text-xs mt-1"
-                      />
-                      <div className="text-[9px] text-[#FF9F1A] mt-0.5 text-right">
-                        {Math.round((aggWeights[f.key] ?? f.defaultVal) * 100)}%
+                            });
+                          }}
+                          className="w-full bg-[#1C1C1C] border border-[#333333] px-1 py-1 text-[#EDEDED] text-xs mt-1 focus:border-[#FF9F1A]"
+                        />
+                        <div className="text-[9px] text-[#FF9F1A] mt-0.5 text-right font-bold">
+                          {displayVal}%
+                        </div>
                       </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* ADVANCED: SELECTION BENCHMARK */}
+              <div className="p-3 bg-[#0E0E0E] border border-[#2A2A2A]">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="text-[#FF9F1A] font-bold uppercase tracking-wide flex items-center gap-2">
+                    <span>Advanced: Selection Benchmark (Index Construction)</span>
+                    <span className="text-[10px] bg-[#1F3A5F] text-[#2D9CFF] px-1.5 py-0.2 font-normal">
+                      RECONSTITUTION ENGINE
+                    </span>
+                  </div>
+                </div>
+                <div className="p-2.5 bg-[#161616] border border-[#2A2A2A] space-y-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <label className="block text-[11px] text-[#EDEDED] font-semibold">
+                        Benchmark used for Beta &amp; Relative Strength:
+                      </label>
+                      <p className="text-[10px] text-[#8A8A8A] mt-0.5">
+                        Constituent stock betas, hurdles, and relative-strength momentum are calculated against this benchmark.
+                      </p>
                     </div>
-                  ))}
+                    <select
+                      value={config?.data?.selection_benchmark || 'NIFTY500'}
+                      onChange={(e) => {
+                        const newBm = e.target.value;
+                        setConfig({
+                          ...config,
+                          data: {
+                            ...(config.data || {}),
+                            selection_benchmark: newBm,
+                          },
+                        });
+                      }}
+                      className="bg-[#1C1C1C] border border-[#FF9F1A] text-[#FF9F1A] font-bold text-xs px-2.5 py-1.5 rounded-[2px] focus:outline-none cursor-pointer"
+                    >
+                      <option value="NIFTY500">Nifty 500 (^CRSLDX) [Default]</option>
+                      <option value="NIFTY50">Nifty 50 (^NSEI)</option>
+                      <option value="NIFTY_MIDCAP_100">Nifty Midcap 100 (NIFTY_MIDCAP_100.NS)</option>
+                      <option value="NIFTY_BANK">Nifty Bank (^NSEBANK)</option>
+                      <option value="NIFTY_IT">Nifty IT (^CNXIT)</option>
+                    </select>
+                  </div>
+
+                  <div className="p-2 bg-[#20180A] border border-[#FF9F1A]/40 text-[#FF9F1A] text-[10px] leading-relaxed">
+                    ⚠️ <strong>Notice:</strong> Changing the selection benchmark rebuilds the index constituents, alters the quant config hash, and triggers a full reconstitution calculation upon confirmation. (To only change comparison charts and metrics without changing constituents, use the top bar &quot;Benchmark&quot; dropdown instead).
+                  </div>
                 </div>
               </div>
             </div>
@@ -632,8 +694,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="flex items-center space-x-2">
             <button
               onClick={handlePreview}
-              disabled={loading}
-              className="px-4 py-1.5 text-xs font-bold bg-[#1F3A5F] text-[#2D9CFF] hover:bg-[#254673] border border-[#2D9CFF]"
+              disabled={loading || !isWeightsValid}
+              className={`px-4 py-1.5 text-xs font-bold border ${
+                !isWeightsValid
+                  ? 'bg-[#181818] text-[#555555] border-[#333333] cursor-not-allowed'
+                  : 'bg-[#1F3A5F] text-[#2D9CFF] hover:bg-[#254673] border-[#2D9CFF]'
+              }`}
             >
               [ PREVIEW CHANGES ]
             </button>
@@ -641,8 +707,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {!showConfirm ? (
               <button
                 onClick={() => setShowConfirm(true)}
-                disabled={loading}
-                className="px-4 py-1.5 text-xs font-bold bg-[#00D26A] text-black hover:bg-[#00E575]"
+                disabled={loading || !isWeightsValid}
+                className={`px-4 py-1.5 text-xs font-bold ${
+                  !isWeightsValid
+                    ? 'bg-[#222222] text-[#555555] cursor-not-allowed'
+                    : 'bg-[#00D26A] text-black hover:bg-[#00E575]'
+                }`}
               >
                 [ APPLY &amp; REBUILD ]
               </button>

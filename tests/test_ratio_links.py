@@ -54,7 +54,7 @@ class TestRatioLinks(unittest.TestCase):
         """Key metrics in Stocks Tab and Glossary must be mapped."""
         expected = [
             "1y_return", "cagr", "200_dma", "equal_weight", "rebalance",
-            "adx", "rsi", "atr", "vol_252d", "dist_52w_high", "momentum",
+            "atr", "vol_252d", "dist_52w_high", "momentum",
             "market_cap", "sector_cap", "buffer_rule"
         ]
         for m in expected:

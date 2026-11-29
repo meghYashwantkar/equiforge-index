@@ -1,11 +1,45 @@
+export interface BenchmarkItem {
+  key: string;
+  name: string;
+  ticker: string;
+  description: string;
+  price: number;
+  change_pct: number;
+}
+
+export interface BenchmarksResponse {
+  benchmarks: BenchmarkItem[];
+  default_display_benchmark: string;
+  default_selection_benchmark: string;
+  selection_benchmark: string;
+  display_benchmark: string;
+}
+
+export interface CompareSeriesItem {
+  name: string;
+  ticker: string;
+  type: 'index' | 'benchmark';
+  color: string;
+  values: number[];
+}
+
+export interface CompareSeriesResponse {
+  dates: string[];
+  series: Record<string, CompareSeriesItem>;
+}
+
 export interface MetaResponse {
   app_name: string;
   config_hash: string;
   data_version: string;
   data_date: string;
   data_date_formatted: string;
+  status?: 'up_to_date' | 'slightly_delayed' | 'stale';
+  status_label?: string;
   is_stale: boolean;
   stale_warning: string | null;
+  failed_tickers_count?: number;
+  error_reason?: string | null;
   calendar_days_gap: number;
   trading_days_gap: number;
   last_rebalance: string;
@@ -16,7 +50,13 @@ export interface MetaResponse {
   today_formatted: string;
   built_time: string;
   ist_time: string;
+  display_benchmark?: string;
+  selection_benchmark?: string;
   survivorship_warning: string;
+  has_real_fundamentals?: boolean;
+  fundamentals_status_text?: string;
+  inactive_factors?: string[];
+  active_factors?: string[];
 }
 
 export interface TerminalStatus {
@@ -26,6 +66,7 @@ export interface TerminalStatus {
   market_session: string;
   benchmark_ticker: string;
   benchmark_name: string;
+  benchmark_key?: string;
   benchmark_price: number;
   benchmark_change_pct: number;
   universe_size: number;
@@ -36,12 +77,22 @@ export interface TerminalStatus {
   data_version?: string;
   data_date?: string;
   data_date_formatted?: string;
+  status?: 'up_to_date' | 'slightly_delayed' | 'stale';
+  status_label?: string;
   is_stale?: boolean;
   stale_warning?: string | null;
+  failed_tickers_count?: number;
+  error_reason?: string | null;
+  display_benchmark?: string;
+  selection_benchmark?: string;
   backtest_range: string;
   survivorship_warning: string;
   config_hash?: string;
   built_time?: string;
+  has_real_fundamentals?: boolean;
+  fundamentals_status_text?: string;
+  inactive_factors?: string[];
+  active_factors?: string[];
 }
 
 export interface IndexSeriesPoint {
@@ -85,6 +136,10 @@ export interface IndexHealth {
   warning_message: string | null;
   config_hash?: string;
   built_time?: string;
+  has_real_fundamentals?: boolean;
+  fundamentals_status_text?: string;
+  inactive_factors?: string[];
+  active_factors?: string[];
 }
 
 export interface RatiosComparisonData {
@@ -126,6 +181,8 @@ export interface IndexData {
     name: string;
     ticker: string;
     benchmark_ticker: string;
+    benchmark_name?: string;
+    benchmark_key?: string;
     base_value: number;
     n_constituents: number;
     start_date: string;
@@ -162,8 +219,6 @@ export interface ConstituentItem {
   chg_12m: number;
   roc_12_1: number;
   beta: number;
-  adx: number;
-  rsi: number;
   atr_pct: number;
   vol_252d: number;
   composite_score: number;
@@ -209,9 +264,21 @@ export interface CandlestickItem {
   low: number;
   close: number;
   volume: number;
-  sma_50: number | null;
   sma_200: number | null;
-  rsi: number;
+}
+
+export interface ResearchSnapshot {
+  business_summary: string;
+  sector: string;
+  sector_median_pe: number;
+  sector_median_roe: number;
+  stock_pe: number;
+  stock_roe: number;
+  stock_de: number;
+  strengths: string[];
+  risks: string[];
+  factor_strengths_text: string;
+  academic_citation: string;
 }
 
 export interface StockDetail {
@@ -228,6 +295,67 @@ export interface StockDetail {
   profit_cagr_3y?: number;
   candlesticks: CandlestickItem[];
   factors: Array<{ factor: string; value: number; weight: string; unit: string }>;
+  research_snapshot?: ResearchSnapshot;
+}
+
+export interface AblationVariant {
+  name: string;
+  description: string;
+  cagr: number;
+  volatility: number;
+  sharpe: number;
+  max_drawdown: number;
+  turnover: number;
+  t2_share: number;
+  is_best_cagr?: boolean;
+  is_best_sharpe?: boolean;
+  is_best_mdd?: boolean;
+  is_best_vol?: boolean;
+}
+
+export interface FactorAttributionItem {
+  factor: string;
+  contribution_pct: number;
+  long_short_spread: number;
+  benchmark_exposure: number;
+  portfolio_exposure: number;
+}
+
+export interface TiltCheckItem {
+  name: string;
+  target: string;
+  actual_value: string;
+  benchmark_value: string;
+  status: 'PASS' | 'FAIL';
+  explanation: string;
+}
+
+export interface ValidationData {
+  ablation: {
+    variants: AblationVariant[];
+    chart_series: Array<{ name: string; dates: string[]; values: number[] }>;
+  };
+  factor_attribution: FactorAttributionItem[];
+  tilt_checks: TiltCheckItem[];
+  sensitivity: {
+    n_sensitivity: Array<{ n: number; cagr: number; sharpe: number; max_dd: number }>;
+    dma_sensitivity: Array<{ dma: string; cagr: number; sharpe: number; max_dd: number }>;
+    momentum_sensitivity: Array<{ horizon: string; cagr: number; sharpe: number; max_dd: number }>;
+    parameter_effects: Array<{
+      parameter: string;
+      label: string;
+      current: number;
+      step_down_diff: number;
+      step_up_diff: number;
+      status: 'WIRED' | 'NOT WIRED?';
+    }>;
+  };
+  limitations: {
+    survivorship_bias: string;
+    share_counts: string;
+    patchy_fundamentals: string;
+    fundamentals_lag: string;
+  };
 }
 
 export interface SensitivityItem {

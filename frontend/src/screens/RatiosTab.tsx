@@ -10,13 +10,14 @@ import { IndexData } from '../types';
 interface RatiosTabProps {
   indexData: IndexData | null;
   loading: boolean;
+  benchmarkName?: string;
 }
 
-export const RatiosTab: React.FC<RatiosTabProps> = ({ indexData, loading }) => {
+export const RatiosTab: React.FC<RatiosTabProps> = ({ indexData, loading, benchmarkName }) => {
   if (loading || !indexData) {
     return (
       <div className="flex-1 flex items-center justify-center text-[#8A8A8A] font-mono">
-        Loading institutional ratio matrices...
+        Loading academic ratio matrices...
       </div>
     );
   }
@@ -163,6 +164,8 @@ export const RatiosTab: React.FC<RatiosTabProps> = ({ indexData, loading }) => {
     );
   };
 
+  const benchName = benchmarkName || indexData.info?.benchmark_name || 'Nifty 500';
+
   return (
     <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6 bg-[#0B0B0B] select-text">
       {/* Table A: Index Risk / Return Ratios */}
@@ -173,7 +176,7 @@ export const RatiosTab: React.FC<RatiosTabProps> = ({ indexData, loading }) => {
               Table A: Index Risk & Return Ratios
             </h2>
             <p className="text-[11px] text-[#8A8A8A] mt-0.5">
-              Statistical risk-adjusted performance evaluated over the 10-year backtest vs Nifty 500 benchmark.
+              Statistical risk-adjusted performance evaluated over the 10-year backtest vs {benchName} benchmark.
             </p>
           </div>
           <span className="text-[10px] font-mono text-[#8A8A8A] border border-[#2A2A2A] px-2 py-0.5 bg-[#0B0B0B]">
@@ -187,7 +190,7 @@ export const RatiosTab: React.FC<RatiosTabProps> = ({ indexData, loading }) => {
               <tr className="h-8 border-b border-[#2A2A2A] bg-[#0E0E0E] text-[11px] font-mono uppercase text-[#8A8A8A]">
                 <th className="px-4 text-left">Ratio (Metric)</th>
                 <th className="px-4 text-right">Index Value</th>
-                <th className="px-4 text-right">Nifty 500 Bench</th>
+                <th className="px-4 text-right">{benchName} Bench</th>
                 <th className="px-4 text-right">Difference</th>
                 <th className="px-4 text-left">Plain-English Meaning</th>
                 <th className="px-4 text-center">Educational Guide</th>
@@ -208,11 +211,11 @@ export const RatiosTab: React.FC<RatiosTabProps> = ({ indexData, loading }) => {
               Table B: Portfolio Fundamentals (Equal-Weighted 100-Stock Average)
             </h2>
             <p className="text-[11px] text-[#8A8A8A] mt-0.5">
-              Financial health, valuation multiples, and profitability of the 100 current constituent companies vs market.
+              Financial health, valuation multiples, and profitability of the 100 current constituent companies vs market. Current snapshot, not point-in-time • Source: Screener.in / Annual reports (2026-11-27).
             </p>
           </div>
           <span className="text-[10px] font-mono text-[#8A8A8A] border border-[#2A2A2A] px-2 py-0.5 bg-[#0B0B0B]">
-            EQUAL-WEIGHTED (1.00% EACH)
+            EQUAL-WEIGHTED (2.00% EACH)
           </span>
         </div>
 
@@ -222,7 +225,7 @@ export const RatiosTab: React.FC<RatiosTabProps> = ({ indexData, loading }) => {
               <tr className="h-8 border-b border-[#2A2A2A] bg-[#0E0E0E] text-[11px] font-mono uppercase text-[#8A8A8A]">
                 <th className="px-4 text-left">Fundamental Ratio</th>
                 <th className="px-4 text-right">Index Average (100)</th>
-                <th className="px-4 text-right">Benchmark Average</th>
+                <th className="px-4 text-right">{benchName} Average</th>
                 <th className="px-4 text-right">Difference</th>
                 <th className="px-4 text-left">Plain-English Meaning</th>
                 <th className="px-4 text-center">Educational Guide</th>

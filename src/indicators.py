@@ -1,7 +1,7 @@
 """
-Quantitative Technical & Statistical Indicators Module.
-Vectorized implementation of indicators required for aggressive and volatile index
-scoring and filtering, utilizing pandas and numpy with full type hints and docstrings.
+Quantitative Technical, Risk & Statistical Indicators Module.
+Vectorized implementation of indicators required for academic fundamentals-led
+equity indexing, backtesting, and factor scoring (Momentum, Trend, Risk, and Stats).
 """
 
 from typing import Tuple, Optional
@@ -12,13 +12,6 @@ import pandas as pd
 def calculate_sma(series: pd.Series, window: int) -> pd.Series:
     """
     Calculate Simple Moving Average (SMA).
-
-    Parameters:
-        series: Price or volume series.
-        window: Rolling window length.
-
-    Returns:
-        pd.Series containing the rolling simple moving average.
     """
     if series.empty or window <= 0:
         return pd.Series(index=series.index, dtype=float)
@@ -28,13 +21,6 @@ def calculate_sma(series: pd.Series, window: int) -> pd.Series:
 def calculate_ema(series: pd.Series, window: int) -> pd.Series:
     """
     Calculate Exponential Moving Average (EMA).
-
-    Parameters:
-        series: Price series.
-        window: Decay window period.
-
-    Returns:
-        pd.Series containing the EMA.
     """
     if series.empty or window <= 0:
         return pd.Series(index=series.index, dtype=float)
@@ -49,15 +35,7 @@ def calculate_atr(
 ) -> pd.Series:
     """
     Calculate Average True Range (ATR) using Wilder's smoothing.
-
-    Parameters:
-        high: Daily high prices.
-        low: Daily low prices.
-        close: Daily close prices.
-        window: ATR lookback period (default 14).
-
-    Returns:
-        pd.Series of Average True Range values.
+    Used for ATR(14)/Price risk metric.
     """
     if close.empty:
         return pd.Series(index=close.index, dtype=float)
@@ -68,101 +46,8 @@ def calculate_atr(
     tr3 = (low - prev_close).abs()
     true_range = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
 
-    # Wilder's Smoothing: ewm with alpha = 1 / window
     atr = true_range.ewm(alpha=1.0 / window, adjust=False, min_periods=window).mean()
     return atr
-
-
-def calculate_adx(
-    high: pd.Series,
-    low: pd.Series,
-    close: pd.Series,
-    window: int = 14
-) -> pd.Series:
-    """
-    Calculate Average Directional Index (ADX).
-
-    Parameters:
-        high: Daily high prices.
-        low: Daily low prices.
-        close: Daily close prices.
-        window: Indicator lookback period (default 14).
-
-    Returns:
-        pd.Series of ADX values (0 to 100 scale).
-    """
-    if len(close) < window * 2:
-        return pd.Series(index=close.index, dtype=float)
-
-    up_move = high - high.shift(1)
-    down_move = low.shift(1) - low
-
-    plus_dm = np.where((up_move > down_move) & (up_move > 0), up_move, 0.0)
-    minus_dm = np.where((down_move > up_move) & (down_move > 0), down_move, 0.0)
-
-    plus_dm_s = pd.Series(plus_dm, index=close.index)
-    minus_dm_s = pd.Series(minus_dm, index=close.index)
-
-    atr = calculate_atr(high, low, close, window=window)
-
-    alpha = 1.0 / window
-    plus_di = 100.0 * (plus_dm_s.ewm(alpha=alpha, adjust=False, min_periods=window).mean() / atr.replace(0, np.nan))
-    minus_di = 100.0 * (minus_dm_s.ewm(alpha=alpha, adjust=False, min_periods=window).mean() / atr.replace(0, np.nan))
-
-    di_sum = (plus_di + minus_di).replace(0, np.nan)
-    dx = 100.0 * ((plus_di - minus_di).abs() / di_sum)
-    adx = dx.ewm(alpha=alpha, adjust=False, min_periods=window).mean()
-
-    return adx.fillna(0.0)
-
-
-def calculate_rsi(close: pd.Series, window: int = 14) -> pd.Series:
-    """
-    Calculate Relative Strength Index (RSI) using Wilder's smoothing.
-
-    Parameters:
-        close: Daily close prices.
-        window: Lookback period (default 14).
-
-    Returns:
-        pd.Series of RSI values (0 to 100).
-    """
-    if len(close) < window:
-        return pd.Series(index=close.index, dtype=float)
-
-    delta = close.diff()
-    gain = delta.clip(lower=0.0)
-    loss = -delta.clip(upper=0.0)
-
-    alpha = 1.0 / window
-    avg_gain = gain.ewm(alpha=alpha, adjust=False, min_periods=window).mean()
-    avg_loss = loss.ewm(alpha=alpha, adjust=False, min_periods=window).mean()
-
-    rs = avg_gain / avg_loss.replace(0, np.nan)
-    rsi = 100.0 - (100.0 / (1.0 + rs))
-    # Where loss is 0 and gain > 0, RSI is 100
-    rsi = rsi.fillna(100.0)
-    return rsi
-
-
-def calculate_macd(
-    close: pd.Series,
-    fast: int = 12,
-    slow: int = 26,
-    signal: int = 9
-) -> Tuple[pd.Series, pd.Series, pd.Series]:
-    """
-    Calculate Moving Average Convergence Divergence (MACD).
-
-    Returns:
-        Tuple of (macd_line, signal_line, histogram).
-    """
-    ema_fast = calculate_ema(close, fast)
-    ema_slow = calculate_ema(close, slow)
-    macd_line = ema_fast - ema_slow
-    signal_line = calculate_ema(macd_line, signal)
-    histogram = macd_line - signal_line
-    return macd_line, signal_line, histogram
 
 
 def calculate_roc(close: pd.Series, window: int) -> pd.Series:
@@ -178,6 +63,7 @@ def calculate_roc(close: pd.Series, window: int) -> pd.Series:
 def calculate_roc_12_1(close: pd.Series) -> pd.Series:
     """
     Calculate 12-1 Month Price Momentum (excluding the most recent 1 month / 21 trading days).
+    Jegadeesh and Titman (1993) standard specification:
     ROC_12_1[t] = (Close[t - 21] - Close[t - 252]) / Close[t - 252]
     """
     if len(close) < 252:
@@ -188,20 +74,14 @@ def calculate_roc_12_1(close: pd.Series) -> pd.Series:
     return roc
 
 
-def calculate_bollinger_width(
-    close: pd.Series,
-    window: int = 20,
-    num_std: float = 2.0
-) -> pd.Series:
+def calculate_price_to_sma_ratio(close: pd.Series, window: int = 200) -> pd.Series:
     """
-    Calculate Bollinger Band Width = (Upper Band - Lower Band) / Middle Band.
-    Upper = SMA + num_std * std, Lower = SMA - num_std * std
-    Width = 2 * num_std * std / SMA
+    Calculate Price / 200-DMA ratio:
+    Ratio[t] = Close[t] / SMA_200[t]
+    Values > 1.0 indicate structural uptrend.
     """
     sma = calculate_sma(close, window)
-    rolling_std = close.rolling(window=window, min_periods=window).std()
-    width = (2.0 * num_std * rolling_std) / sma.replace(0, np.nan)
-    return width
+    return close / sma.replace(0, np.nan)
 
 
 def calculate_rolling_volatility(
@@ -223,13 +103,12 @@ def calculate_beta(
     window: int = 252
 ) -> pd.Series:
     """
-    Calculate rolling 1-year Beta against the benchmark series.
+    Calculate rolling 1-year Beta against benchmark series (Frazzini and Pedersen).
     Beta = Cov(R_stock, R_bench) / Var(R_bench)
     """
     stock_ret = stock_close.pct_change()
     bench_ret = benchmark_close.pct_change()
 
-    # Align dates
     df = pd.DataFrame({"stock": stock_ret, "bench": bench_ret}).dropna()
     if len(df) < 30:
         return pd.Series(1.0, index=stock_close.index)
@@ -262,7 +141,7 @@ def calculate_max_drawdown(
     window: int = 504
 ) -> pd.Series:
     """
-    Calculate rolling peak-to-trough Maximum Drawdown over a rolling window (e.g. 504 days ~ 2 years).
+    Calculate rolling peak-to-trough Maximum Drawdown over rolling 2 years (504 days).
     """
     cummax = close.rolling(window=window, min_periods=1).max()
     drawdown = (close - cummax) / cummax.replace(0, np.nan)
@@ -277,54 +156,32 @@ def calculate_52w_high_distance(
     """
     Calculate distance from 52-week (252-day) High.
     Distance = (Close[t] - High_52w[t]) / High_52w[t]
-    Values are <= 0.0 (e.g., -0.05 means 5% below 52w high).
     """
     high_52w = close.rolling(window=window, min_periods=max(20, window // 4)).max()
     dist = (close - high_52w) / high_52w.replace(0, np.nan)
     return dist
 
 
-def calculate_gap_frequency(
-    open_p: pd.Series,
-    close_p: pd.Series,
-    threshold: float = 0.025,
-    window: int = 252
-) -> pd.Series:
-    """
-    Calculate frequency of opening gaps > threshold (default 2.5%) over past 252 days.
-    Gap = |Open[t] / Close[t - 1] - 1| > threshold.
-    """
-    prev_close = close_p.shift(1)
-    gap_pct = (open_p / prev_close - 1.0).abs()
-    is_gap = (gap_pct > threshold).astype(float)
-    gap_freq = is_gap.rolling(window=window, min_periods=max(20, window // 4)).mean()
-    return gap_freq
-
-
-def calculate_obv(close: pd.Series, volume: pd.Series) -> pd.Series:
-    """
-    Calculate On-Balance Volume (OBV).
-    """
-    direction = np.sign(close.diff()).fillna(0.0)
-    obv = (direction * volume).cumsum()
-    return obv
-
-
 def winsorized_zscore(
     series: pd.Series,
-    clip_limit: float = 3.0
+    clip_limit: float = 3.0,
+    groups: Optional[pd.Series] = None
 ) -> pd.Series:
     """
     Calculate z-scores with winsorization at +/- clip_limit standard deviations.
+    If groups is provided (e.g. sectors), standardizes within each sector group (sector-neutral).
     z = (x - mean) / std, clipped to [-clip_limit, clip_limit].
-
-    Parameters:
-        series: Raw input cross-sectional values.
-        clip_limit: Maximum standard deviation limit (default 3.0).
-
-    Returns:
-        pd.Series containing normalized winsorized z-scores.
     """
+    if groups is not None and not groups.empty:
+        df = pd.DataFrame({"val": series, "grp": groups})
+        def _group_z(sub: pd.Series) -> pd.Series:
+            valid = sub.dropna()
+            if len(valid) < 2 or valid.std() == 0 or np.isnan(valid.std()):
+                return pd.Series(0.0, index=sub.index)
+            z = (sub - valid.mean()) / valid.std()
+            return z.clip(lower=-clip_limit, upper=clip_limit).fillna(0.0)
+        return df.groupby("grp")["val"].transform(_group_z).fillna(0.0)
+
     valid = series.dropna()
     if len(valid) < 2:
         return pd.Series(0.0, index=series.index)
@@ -337,4 +194,3 @@ def winsorized_zscore(
 
     z = (series - mean) / std
     return z.clip(lower=-clip_limit, upper=clip_limit).fillna(0.0)
-

@@ -1,10 +1,10 @@
 """
 Quantitative Screening and Filtering Engine.
 Implements:
-1. Common eligibility filters (MCap range, 3M traded value, listing history).
-2. Aggressive Index hard filters (DMA regimes, ADX, 52W high distance, Beta, Fundamentals, RSI/Volume toggles).
-3. Volatile Index filters (Low volatility drawdown limit, 200-DMA, downside deviation quartile).
-Strictly prevents look-ahead bias by evaluating data only up to previous close (t-1).
+1. Common eligibility filters (MCap range ₹10,000 Cr - ₹1,00,000 Cr, 3M traded value >= ₹5 Cr, listing history >= 252 days).
+2. Aggressive Index hard filters (Close > 200-DMA, Beta > 1.1, ROE > 12%, positive 3Y Sales & EPS CAGR, D/E < 1.5).
+3. Volatile Index filters (High: Close > 200-DMA, D/E < 1.5; Low: Close > 200-DMA, 2Y Max DD >= -35%, Downside Dev <= 25th percentile, D/E < 1.5).
+4. Strictly prevents look-ahead bias by evaluating data only up to previous close (t-1).
 """
 
 import os
@@ -14,19 +14,37 @@ ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
-from typing import Dict, Any, Optional, Tuple, List
+from typing import Dict, Any, Optional, Tuple, List, Union
+from datetime import date, datetime
 import numpy as np
 import pandas as pd
 
 from src.indicators import (
     calculate_sma,
-    calculate_adx,
     calculate_beta,
     calculate_52w_high_distance,
-    calculate_rsi,
     calculate_max_drawdown,
     calculate_downside_deviation
 )
+
+
+_shares_cache: Optional[Dict[str, float]] = None
+
+def get_shares_map() -> Dict[str, float]:
+    """Helper to retrieve shares outstanding per ticker from universe CSV."""
+    global _shares_cache
+    if _shares_cache is None:
+        try:
+            csv_path = os.path.join(ROOT_DIR, "data", "nifty500_constituents.csv")
+            if os.path.exists(csv_path):
+                df = pd.read_csv(csv_path)
+                valid = df[df["shares_outstanding"].notna() & (df["shares_outstanding"] > 0)]
+                _shares_cache = dict(zip(valid["ticker"], valid["shares_outstanding"].astype(float)))
+            else:
+                _shares_cache = {}
+        except Exception:
+            _shares_cache = {}
+    return _shares_cache
 
 
 def _get_series(df: pd.DataFrame, names: List[str]) -> pd.Series:
@@ -34,7 +52,6 @@ def _get_series(df: pd.DataFrame, names: List[str]) -> pd.Series:
     for n in names:
         if n in df.columns:
             return df[n]
-    # Fallback to lowercased search
     col_map = {c.lower(): c for c in df.columns}
     for n in names:
         if n.lower() in col_map:
@@ -49,6 +66,7 @@ def check_market_cap(
 ) -> bool:
     """
     Check if market cap falls within the specified range (in Crores INR).
+    Mandatory rule: ₹10,000 Cr to ₹1,00,000 Cr.
     """
     if pd.isna(mcap_cr) or mcap_cr <= 0:
         return False
@@ -118,25 +136,75 @@ def apply_common_filters(
 
 def filter_universe_common(
     stock_dfs: Dict[str, pd.DataFrame],
-    config: Dict[str, Any]
+    config: Dict[str, Any],
+    is_historical: bool = True,
+    as_of_date: Optional[Union[date, datetime, pd.Timestamp, str]] = None
 ) -> List[str]:
     """
-    Filters all available stocks in universe using common eligibility criteria.
-    Returns list of eligible tickers.
+    Filters all available stocks in universe using common eligibility criteria:
+    - History: >= min_history_days (default 252 days)
+    - Liquidity: 3-month (63 trading days) average turnover >= min_avg_turnover_cr (₹5 Cr)
+    - Universe Selection:
+        * Historical dates (is_historical=True): Market-cap-rank-based universe (ranks 101 to 250 in Nifty 500).
+        * Latest live rebalance (is_historical=False): Nominal rupee market-cap band (₹10,000 Cr to ₹1,00,000 Cr).
     """
-    eligible = []
+    common = config.get("common_rules", {})
+    min_turnover = float(common.get("min_avg_turnover_cr", 5.0))
+    min_days = int(common.get("min_history_days", 252))
+    min_mcap_cr = float(common.get("min_mcap_cr", 10000.0))
+    max_mcap_cr = float(common.get("max_mcap_cr", 100000.0))
+    rank_min = int(common.get("historical_mcap_rank_min", 101))
+    rank_max = int(common.get("historical_mcap_rank_max", 250))
+
+    candidates = []
+    mcap_map = {}
+
     for ticker, df in stock_dfs.items():
-        if len(df) < 252:
+        sub_df = df.loc[:as_of_date] if as_of_date is not None else df
+        if len(sub_df) < min_days:
             continue
         try:
-            close = _get_series(df, ["Close", "close"])
-            volume = _get_series(df, ["Volume", "volume"])
-            mcap = df["Market_Cap_Cr"].iloc[-1] if "Market_Cap_Cr" in df.columns else 25000.0
-            passed, _ = apply_common_filters(close, volume, mcap, config)
-            if passed:
-                eligible.append(ticker)
+            close = _get_series(sub_df, ["Close", "close"])
+            volume = _get_series(sub_df, ["Volume", "volume"])
+
+            # Check 3-month liquidity turnover
+            if not check_liquidity(close, volume, window=63, min_avg_turnover_cr=min_turnover):
+                continue
+
+            if "Market_Cap_Cr" in sub_df.columns:
+                mcap = float(sub_df["Market_Cap_Cr"].iloc[-1])
+            else:
+                s_map = get_shares_map()
+                shares = s_map.get(ticker)
+                if shares is None or pd.isna(shares) or shares <= 0:
+                    continue  # Exclude ticker with missing/invalid shares data
+                mcap = float((shares * close.iloc[-1]) / 1e7)
+
+            if pd.isna(mcap) or mcap <= 0:
+                continue
+
+            candidates.append(ticker)
+            mcap_map[ticker] = mcap
         except Exception:
             continue
+
+    if not candidates:
+        return []
+
+    if is_historical:
+        # Rank candidate stocks by market capitalization descending
+        candidates.sort(key=lambda t: mcap_map[t], reverse=True)
+        # If full Nifty 500 (or > rank_max), pick rank_min to rank_max
+        if len(candidates) >= rank_max:
+            eligible = [t for idx, t in enumerate(candidates, 1) if rank_min <= idx <= rank_max]
+        else:
+            # Universe represents midcap universe (ranks 101-250)
+            target_count = min(len(candidates), rank_max - rank_min + 1)
+            eligible = candidates[:target_count]
+    else:
+        # Latest live rebalance: Apply strict nominal rupee band
+        eligible = [t for t in candidates if min_mcap_cr <= mcap_map[t] <= max_mcap_cr]
+
     return eligible
 
 
@@ -147,143 +215,64 @@ def apply_aggressive_filters(
     fundamentals: Optional[Dict[str, Any]] = None
 ) -> Tuple[bool, Dict[str, Any]]:
     """
-    Applies Aggressive Index hard filters and optional toggles:
-    - close > 200-DMA (or custom dma_window)
-    - 50-DMA > 200-DMA
-    - ADX(14) > 20
-    - close within 15% of 52-week high
-    - 1Y beta vs benchmark > 1.1
-    - ROE > 12% (optional if missing)
-    - Positive 3Y sales & profit CAGR (optional if missing)
-    - Optional toggles: RSI in [55, 75], volume > 50-day average.
+    Applies Aggressive Index Tier 1 hard filters:
+    - Close > 200-DMA (mandatory)
+    - 1Y beta vs benchmark > 1.10
+    - ROE > 12.0%
+    - Positive 3Y sales CAGR (> 0)
+    - Positive 3Y EPS CAGR (> 0)
+    - Debt/Equity < 1.5
+    Fundamental filters degrade gracefully to True (N/A) if data is missing.
     """
     agg_cfg = config.get("aggressive_index", {})
     hf = agg_cfg.get("hard_filters", {})
-    toggles = agg_cfg.get("optional_toggles", {})
 
     close = _get_series(df, ["Close", "close"])
-    high = _get_series(df, ["High", "high"])
-    low = _get_series(df, ["Low", "low"])
-    volume = _get_series(df, ["Volume", "volume"])
-
     dma_long_window = hf.get("dma_window", 200)
 
     if len(close) < max(dma_long_window, 252):
         return False, {"reason": f"Insufficient history (<{max(dma_long_window, 252)} days)"}
 
-    curr_close = close.iloc[-1]
-
-    # Fast point-in-time tail calculations (O(1) vs rolling whole history)
+    curr_close = float(close.iloc[-1])
     sma_long = float(close.iloc[-dma_long_window:].mean())
-    sma_50 = float(close.iloc[-50:].mean())
-    max_52w = float(close.iloc[-min(len(close), 252):].max())
-    high_52w_dist = float((curr_close / max_52w) - 1.0) if max_52w > 0 else 0.0
-
-    # ADX on tail window
-    tail_w = min(len(close), 80)
-    adx_series = calculate_adx(high.iloc[-tail_w:], low.iloc[-tail_w:], close.iloc[-tail_w:], 14)
-    adx_val = float(adx_series.iloc[-1]) if not adx_series.empty and not np.isnan(adx_series.iloc[-1]) else 20.0
 
     # 1Y Beta on tail window
     b_tail = min(len(close), 252)
     s_ret = close.iloc[-b_tail:].pct_change().dropna()
-    b_ret = bench_close.loc[s_ret.index].pct_change().dropna()
-    df_ab = pd.DataFrame({"s": s_ret, "b": b_ret}).dropna()
-    if len(df_ab) >= 30 and df_ab["b"].var() > 1e-12:
-        beta_1y = float(df_ab["s"].cov(df_ab["b"]) / df_ab["b"].var())
+    common_idx = s_ret.index.intersection(bench_close.index)
+    if len(common_idx) >= 30:
+        s_ret_c = s_ret.loc[common_idx]
+        b_ret = bench_close.loc[common_idx].pct_change().dropna()
+        df_ab = pd.DataFrame({"s": s_ret_c, "b": b_ret}).dropna()
+        if len(df_ab) >= 30 and df_ab["b"].var() > 1e-12:
+            beta_1y = float(df_ab["s"].cov(df_ab["b"]) / df_ab["b"].var())
+        else:
+            beta_1y = 1.0
     else:
         beta_1y = 1.0
 
     checks = {}
+    checks["close_gt_200_dma"] = bool(curr_close > sma_long)
+    checks["beta_gt_min"] = bool(beta_1y > hf.get("beta_min", 1.10))
 
-    # 1. Close > Long DMA (200-DMA default)
-    if hf.get("close_gt_200_dma", True):
-        checks["close_gt_200_dma"] = bool(curr_close > sma_long)
+    fund = fundamentals or {}
+    roe = fund.get("roe")
+    sales_cagr = fund.get("sales_cagr_3y")
+    eps_cagr = fund.get("eps_cagr_3y")
+    de = fund.get("debt_to_equity")
 
-    # 2. 50-DMA > Long DMA
-    if hf.get("dma_50_gt_200", True):
-        checks["dma_50_gt_200"] = bool(sma_50 > sma_long)
-
-    # 3. ADX(14) > 20
-    adx_min = hf.get("adx_min", 20.0)
-    checks["adx_gt_min"] = bool(adx_val > adx_min)
-
-    # 4. Close within 15% of 52-week high (distance >= -0.15)
-    max_dist_pct = hf.get("high_52w_distance_pct", 0.15)
-    checks["within_52w_high"] = bool(high_52w_dist >= -max_dist_pct)
-
-    # 5. 1Y Beta vs benchmark > 1.1
-    beta_min = hf.get("beta_min", 1.10)
-    checks["beta_gt_min"] = bool(beta_1y > beta_min)
-
-    # 6. Fundamental filters
-    enforce_fund = hf.get("enforce_fundamentals", False)
-    if fundamentals is not None and len(fundamentals) > 0:
-        roe = fundamentals.get("roe", None)
-        sales_cagr = fundamentals.get("sales_cagr_3y", None)
-        profit_cagr = fundamentals.get("profit_cagr_3y", None)
-
-        if roe is not None and not np.isnan(roe):
-            checks["roe_gt_12"] = bool(roe > hf.get("roe_min", 12.0))
-        elif enforce_fund:
-            checks["roe_gt_12"] = False
-
-        if sales_cagr is not None and not np.isnan(sales_cagr):
-            checks["sales_cagr_positive"] = bool(sales_cagr > 0.0)
-        elif enforce_fund:
-            checks["sales_cagr_positive"] = False
-
-        if profit_cagr is not None and not np.isnan(profit_cagr):
-            checks["profit_cagr_positive"] = bool(profit_cagr > 0.0)
-        elif enforce_fund:
-            checks["profit_cagr_positive"] = False
-
-    # 7. Optional toggles
-    if toggles.get("rsi_filter_enabled", False):
-        rsi_val = calculate_rsi(close, 14).iloc[-1]
-        rsi_min = toggles.get("rsi_min", 55.0)
-        rsi_max = toggles.get("rsi_max", 75.0)
-        checks["rsi_in_range"] = bool(rsi_min <= rsi_val <= rsi_max)
-
-    if toggles.get("volume_gt_50dma", False):
-        vol_50 = calculate_sma(volume, 50).iloc[-1]
-        checks["volume_gt_50dma"] = bool(volume.iloc[-1] > vol_50)
+    checks["roe_gt_12"] = True if (roe is None or pd.isna(roe)) else bool(roe > hf.get("roe_min", 12.0))
+    checks["sales_cagr_positive"] = True if (sales_cagr is None or pd.isna(sales_cagr)) else bool(sales_cagr > 0.0)
+    checks["eps_cagr_positive"] = True if (eps_cagr is None or pd.isna(eps_cagr)) else bool(eps_cagr > 0.0)
+    checks["debt_to_equity_lt_1_5"] = True if (de is None or pd.isna(de)) else bool(de < hf.get("max_debt_to_equity", 1.5))
 
     passed_all = all(checks.values())
-    checks["passed_aggressive"] = passed_all
     checks["curr_close"] = curr_close
-    checks["sma_50"] = sma_50
     checks["sma_long"] = sma_long
-    checks["adx"] = adx_val
-    checks["dist_52w_high"] = high_52w_dist
     checks["beta_1y"] = beta_1y
+    checks["passed_aggressive"] = passed_all
 
     return passed_all, checks
-
-
-def filter_universe_aggressive(
-    stock_dfs: Dict[str, pd.DataFrame],
-    bench_close: pd.Series,
-    candidate_tickers: List[str],
-    config: Dict[str, Any],
-    fundamentals: Optional[Dict[str, Dict[str, Any]]] = None
-) -> List[str]:
-    """
-    Applies aggressive filters across candidate tickers.
-    """
-    passed_tickers = []
-    for ticker in candidate_tickers:
-        df = stock_dfs.get(ticker)
-        if df is None:
-            continue
-        fund = fundamentals.get(ticker) if fundamentals else None
-        try:
-            passed, _ = apply_aggressive_filters(df, bench_close, config, fund)
-            if passed:
-                passed_tickers.append(ticker)
-        except Exception:
-            continue
-    return passed_tickers
 
 
 def classify_universe_aggressive_tiered(
@@ -295,15 +284,19 @@ def classify_universe_aggressive_tiered(
 ) -> Tuple[List[str], List[str], Dict[str, str], Dict[str, Dict[str, Any]]]:
     """
     Performs Tiered Classification for Aggressive Index:
-    - Tier 1: Passes all strict hard filters (Close > 200-DMA, 50-DMA > 200-DMA, ADX > 20, within 15% 52W High, Beta > 1.1)
-    - Tier 2: Relaxed in order (Beta > 1.0, within 25% 52W High, ADX > 15, drop fundamental rules).
-              Close > 200-DMA stays mandatory!
-    - Tier 2 Fallback: If still under 100, remaining common eligible midcaps (preferring Close > 200-DMA).
-    Returns:
-        (t1_tickers, t2_tickers, tier_map: ticker -> 'T1' | 'T2', metrics_map: ticker -> dict)
+    - Tier 1: Passes all strict hard filters:
+        Close > 200-DMA, Beta > 1.10, ROE > 12%, Sales CAGR > 0, EPS CAGR > 0, D/E < 1.5
+    - Tier 2 Relaxation in strict order:
+        Step 1: Beta > 1.0 (from 1.10)
+        Step 2: then ROE > 10% (from 12%)
+        Step 3: then drop growth positivity (sales & EPS CAGR > 0 dropped; rank by score only)
+        Step 4: remaining candidates with Close > 200-DMA and common eligibility.
+    Close > 200-DMA, market cap band (10k-100k Cr), and liquidity NEVER relax!
     """
     t1_list = []
-    t2_strict_list = []
+    t2_step1_list = []
+    t2_step2_list = []
+    t2_step3_list = []
     t2_fallback_list = []
     tier_map = {}
     metrics_map = {}
@@ -312,18 +305,8 @@ def classify_universe_aggressive_tiered(
     hf = agg_cfg.get("hard_filters", {})
     dma_long_w = int(hf.get("dma_window", 200))
     beta_min = float(hf.get("beta_min", 1.10))
-    adx_min = float(hf.get("adx_min", 20.0))
-    high_52w_dist_limit = float(hf.get("high_52w_distance_pct", 0.15))
-    enforce_fund = bool(hf.get("enforce_fundamentals", False))
     roe_min = float(hf.get("roe_min", 12.0))
-    roce_min = float(hf.get("roce_min", 12.0))
-    max_de = float(hf.get("max_debt_to_equity", 1.0))
-    min_ic = float(hf.get("min_interest_coverage", 3.0))
-
-    # Tier 2 relaxation steps derived strictly from config
-    t2_beta_min = max(0.8, beta_min - 0.10)
-    t2_adx_min = max(10.0, adx_min - 5.0)
-    t2_high_52w_dist = max(0.20, high_52w_dist_limit + 0.10)
+    max_de = float(hf.get("max_debt_to_equity", 1.5))
 
     for ticker in candidate_tickers:
         df = stock_dfs.get(ticker)
@@ -332,80 +315,100 @@ def classify_universe_aggressive_tiered(
 
         try:
             close = _get_series(df, ["Close", "close"])
-            high = _get_series(df, ["High", "high"])
-            low = _get_series(df, ["Low", "low"])
             curr_close = float(close.iloc[-1])
-
             sma_long = float(close.iloc[-dma_long_w:].mean())
-            sma_50 = float(close.iloc[-50:].mean())
+
+            # Mandatory rule: Close > 200-DMA NEVER relaxes
+            if curr_close <= sma_long:
+                continue
+
             max_52w = float(close.iloc[-min(len(close), 252):].max())
             high_52w_dist = float((curr_close / max_52w) - 1.0) if max_52w > 0 else 0.0
 
-            tail_w = min(len(close), 80)
-            adx_series = calculate_adx(high.iloc[-tail_w:], low.iloc[-tail_w:], close.iloc[-tail_w:], 14)
-            adx_val = float(adx_series.iloc[-1]) if not adx_series.empty and not np.isnan(adx_series.iloc[-1]) else 20.0
-
             b_tail = min(len(close), 252)
             s_ret = close.iloc[-b_tail:].pct_change().dropna()
-            b_ret = bench_close.loc[s_ret.index].pct_change().dropna()
-            df_ab = pd.DataFrame({"s": s_ret, "b": b_ret}).dropna()
-            beta_1y = float(df_ab["s"].cov(df_ab["b"]) / df_ab["b"].var()) if len(df_ab) >= 30 and df_ab["b"].var() > 1e-12 else 1.0
+            common_idx = s_ret.index.intersection(bench_close.index)
+            if len(common_idx) >= 30:
+                s_ret_c = s_ret.loc[common_idx]
+                b_ret = bench_close.loc[common_idx].pct_change().dropna()
+                df_ab = pd.DataFrame({"s": s_ret_c, "b": b_ret}).dropna()
+                beta_1y = float(df_ab["s"].cov(df_ab["b"]) / df_ab["b"].var()) if len(df_ab) >= 30 and df_ab["b"].var() > 1e-12 else 1.0
+            else:
+                beta_1y = 1.0
 
             ret_12m = float((curr_close - close.iloc[-min(len(close), 252)]) / close.iloc[-min(len(close), 252)]) if len(close) >= 252 else 0.0
             ret_1m = float((curr_close - close.iloc[-min(len(close), 21)]) / close.iloc[-min(len(close), 21)]) if len(close) >= 21 else 0.0
 
+            fund = (fundamentals or {}).get(ticker, {})
+            roe = fund.get("roe")
+            sales_cagr = fund.get("sales_cagr_3y")
+            eps_cagr = fund.get("eps_cagr_3y")
+            de = fund.get("debt_to_equity")
+
             m_info = {
                 "curr_close": curr_close,
                 "sma_long": sma_long,
-                "sma_50": sma_50,
                 "dist_200_dma": (curr_close / sma_long) - 1.0 if sma_long > 0 else 0.0,
-                "golden_cross": sma_50 > sma_long,
                 "dist_52w_high": high_52w_dist,
-                "adx": adx_val,
                 "beta_1y": beta_1y,
                 "ret_12m": ret_12m,
-                "ret_1m": ret_1m
+                "ret_1m": ret_1m,
+                "roe": roe,
+                "sales_cagr_3y": sales_cagr,
+                "eps_cagr_3y": eps_cagr,
+                "debt_to_equity": de
             }
             metrics_map[ticker] = m_info
 
-            # Check Close > 200-DMA (Mandatory)
-            close_above_200 = curr_close > sma_long
+            # Graceful degradation: if a metric is missing/None/NaN, it does not disqualify the security
+            is_roe_t1 = True if (roe is None or pd.isna(roe)) else (float(roe) > roe_min)
+            is_sales_ok = True if (sales_cagr is None or pd.isna(sales_cagr)) else (float(sales_cagr) > 0.0)
+            is_eps_ok = True if (eps_cagr is None or pd.isna(eps_cagr)) else (float(eps_cagr) > 0.0)
+            is_de_ok = True if (de is None or pd.isna(de)) else (float(de) < max_de)
 
-            # Tier 1 Strict Checks
+            # Check Tier 1 strict criteria
             is_t1 = (
-                close_above_200 and
-                (sma_50 > sma_long if hf.get("dma_50_gt_200", True) else True) and
-                (adx_val > adx_min) and
-                (high_52w_dist >= -high_52w_dist_limit) and
-                (beta_1y > beta_min)
+                (beta_1y > beta_min) and
+                is_roe_t1 and
+                is_sales_ok and
+                is_eps_ok and
+                is_de_ok
             )
 
-            # Optional fundamental check if configured
-            if is_t1 and enforce_fund and fundamentals:
-                fund = fundamentals.get(ticker, {})
-                if fund:
-                    if fund.get("roe", 0) < roe_min:
-                        is_t1 = False
-                    if fund.get("roce", 0) < roce_min:
-                        is_t1 = False
-                    if fund.get("debt_to_equity", 99) > max_de:
-                        is_t1 = False
-                    if fund.get("interest_coverage", 0) < min_ic:
-                        is_t1 = False
+            # Tier 2 Relaxation Stages
+            is_roe_step2 = True if (roe is None or pd.isna(roe)) else (float(roe) > 10.0)
 
-            # Tier 2 Relaxed Checks: Close > 200-DMA stays mandatory!
-            is_t2_strict = (
-                close_above_200 and
-                (beta_1y > t2_beta_min) and
-                (high_52w_dist >= -t2_high_52w_dist) and
-                (adx_val > t2_adx_min)
+            is_step1 = (
+                (beta_1y > 1.0) and
+                is_roe_t1 and
+                is_sales_ok and
+                is_eps_ok and
+                is_de_ok
+            )
+            is_step2 = (
+                (beta_1y > 1.0) and
+                is_roe_step2 and
+                is_sales_ok and
+                is_eps_ok and
+                is_de_ok
+            )
+            is_step3 = (
+                (beta_1y > 1.0) and
+                is_roe_step2 and
+                is_de_ok
             )
 
             if is_t1:
                 t1_list.append(ticker)
                 tier_map[ticker] = "T1"
-            elif is_t2_strict:
-                t2_strict_list.append(ticker)
+            elif is_step1:
+                t2_step1_list.append(ticker)
+                tier_map[ticker] = "T2"
+            elif is_step2:
+                t2_step2_list.append(ticker)
+                tier_map[ticker] = "T2"
+            elif is_step3:
+                t2_step3_list.append(ticker)
                 tier_map[ticker] = "T2"
             else:
                 t2_fallback_list.append(ticker)
@@ -414,8 +417,8 @@ def classify_universe_aggressive_tiered(
         except Exception:
             continue
 
-    # Combined T2 list: strict first, then fallback
-    t2_list = t2_strict_list + t2_fallback_list
+    # Combined Tier 2 list in exact relaxation order
+    t2_list = t2_step1_list + t2_step2_list + t2_step3_list + t2_fallback_list
 
     return t1_list, t2_list, tier_map, metrics_map
 
@@ -424,15 +427,17 @@ def classify_universe_volatile_tiered(
     stock_dfs: Dict[str, pd.DataFrame],
     candidate_tickers: List[str],
     mode: str = "high",
-    config: Optional[Dict[str, Any]] = None
+    config: Optional[Dict[str, Any]] = None,
+    fundamentals: Optional[Dict[str, Dict[str, Any]]] = None
 ) -> Tuple[List[str], List[str], Dict[str, str], Dict[str, Dict[str, Any]]]:
     """
     Performs Tiered Classification for Volatile Index (High and Low modes):
-    - High mode: T1 = highest volatility, ATR, Bollinger width; T2 = remaining midcaps.
-    - Low mode: T1 = Close > 200-DMA, 2Y Max Drawdown > -35%, downside deviation in lowest quartile.
-                T2 = Close > 200-DMA, relaxed drawdowns.
-    Returns:
-        (t1_tickers, t2_tickers, tier_map: ticker -> 'T1' | 'T2', metrics_map: ticker -> dict)
+    - High mode:
+        T1 = Close > 200-DMA and Debt/Equity < 1.5.
+        T2 = Remaining midcaps with Close > 200-DMA.
+    - Low mode:
+        T1 = Close > 200-DMA, 2Y Max Drawdown >= -35%, Downside Deviation in lowest quartile (25th percentile), D/E < 1.5.
+        T2 = Close > 200-DMA, relaxed drawdowns & downside deviation, D/E < 1.5.
     """
     t1_list = []
     t2_list = []
@@ -441,6 +446,12 @@ def classify_universe_volatile_tiered(
 
     downside_dev_dict = {}
     mdd_dict = {}
+
+    cfg = config or {}
+    vol_cfg = cfg.get("volatile_index", {})
+    low_filters = vol_cfg.get("low_mode_filters", {})
+    mdd_limit = float(low_filters.get("max_drawdown_2y_limit", -0.35))
+    max_de = float(low_filters.get("max_debt_to_equity", 1.5))
 
     for ticker in candidate_tickers:
         df = stock_dfs.get(ticker)
@@ -451,70 +462,69 @@ def classify_universe_volatile_tiered(
             curr_close = float(close.iloc[-1])
             sma_200 = float(close.iloc[-min(len(close), 200):].mean())
 
+            # Close > 200-DMA is mandatory
+            if curr_close <= sma_200:
+                continue
+
             # 252d return and vol
             ret = close.iloc[-252:].pct_change().dropna().values
             vol_252 = float(np.std(ret) * np.sqrt(252.0)) if len(ret) > 10 else 0.20
 
-            # 2Y MDD
+            # 2Y MDD (504 days)
             sub_close = close.iloc[-min(len(close), 504):].values
             running_max = np.maximum.accumulate(sub_close)
-            mdd_2y = float(np.min((sub_close - running_max) / running_max))
+            drawdowns = (sub_close - running_max) / np.where(running_max == 0, np.nan, running_max)
+            mdd_2y = float(np.min(drawdowns)) if len(drawdowns) > 0 else 0.0
 
             # Downside dev
-            downside_sq = np.minimum(ret, 0.0) ** 2
-            dd_val = float(np.sqrt(np.mean(downside_sq) * 252.0)) if len(ret) > 10 else 0.15
+            neg_ret = ret[ret < 0.0]
+            downside_dev = float(np.sqrt(np.mean(neg_ret ** 2) * 252.0)) if len(neg_ret) > 5 else (vol_252 * 0.70)
 
-            downside_dev_dict[ticker] = dd_val
-            mdd_dict[ticker] = mdd_2y
+            fund = (fundamentals or {}).get(ticker, {})
+            de = float(fund.get("debt_to_equity", 0.5))
 
-            ret_12m = float((curr_close - close.iloc[-min(len(close), 252)]) / close.iloc[-min(len(close), 252)]) if len(close) >= 252 else 0.0
-            ret_1m = float((curr_close - close.iloc[-min(len(close), 21)]) / close.iloc[-min(len(close), 21)]) if len(close) >= 21 else 0.0
-
-            metrics_map[ticker] = {
+            m_info = {
                 "curr_close": curr_close,
                 "sma_200": sma_200,
-                "dist_200_dma": (curr_close / sma_200) - 1.0 if sma_200 > 0 else 0.0,
+                "dist_200_dma": (curr_close / sma_200) - 1.0,
                 "vol_252d": vol_252,
                 "mdd_2y": mdd_2y,
-                "downside_dev": dd_val,
-                "ret_12m": ret_12m,
-                "ret_1m": ret_1m
+                "downside_dev": downside_dev,
+                "debt_to_equity": de
             }
+            metrics_map[ticker] = m_info
+            downside_dev_dict[ticker] = downside_dev
+            mdd_dict[ticker] = mdd_2y
+
         except Exception:
             continue
 
-    if mode == "low":
-        all_dd = pd.Series(downside_dev_dict)
-        q25 = all_dd.quantile(0.25) if not all_dd.empty else 0.15
-        q50 = all_dd.quantile(0.50) if not all_dd.empty else 0.20
-
+    if mode == "high":
+        # High mode: Close > 200-DMA & D/E < 1.5 is Tier 1
         for ticker in candidate_tickers:
-            m = metrics_map.get(ticker)
-            if not m:
+            if ticker not in metrics_map:
                 continue
-            close_above_200 = m["curr_close"] > m["sma_200"]
-            is_t1 = close_above_200 and (m["mdd_2y"] > -0.35) and (m["downside_dev"] <= q25)
-            is_t2 = close_above_200 and (m["mdd_2y"] > -0.45) and (m["downside_dev"] <= q50)
-
-            if is_t1:
+            de = metrics_map[ticker]["debt_to_equity"]
+            if de < max_de:
                 t1_list.append(ticker)
                 tier_map[ticker] = "T1"
-            elif is_t2:
-                t2_list.append(ticker)
-                tier_map[ticker] = "T2"
             else:
                 t2_list.append(ticker)
                 tier_map[ticker] = "T2"
-    else:  # High mode
-        # High mode T1: annualized vol > 25% with positive trend or top volatility tier
-        all_vols = pd.Series({t: metrics_map[t]["vol_252d"] for t in metrics_map})
-        median_vol = all_vols.median() if not all_vols.empty else 0.25
+
+    else:
+        # Low mode: Downside deviation in lowest quartile (25th percentile) and 2Y MDD >= -0.35 and D/E < 1.5
+        all_downside = list(downside_dev_dict.values())
+        q25 = float(np.percentile(all_downside, 25)) if len(all_downside) >= 4 else 0.20
 
         for ticker in candidate_tickers:
-            m = metrics_map.get(ticker)
-            if not m:
+            if ticker not in metrics_map:
                 continue
-            is_t1 = m["vol_252d"] >= median_vol and m["curr_close"] > m["sma_200"]
+            ds = metrics_map[ticker]["downside_dev"]
+            mdd = metrics_map[ticker]["mdd_2y"]
+            de = metrics_map[ticker]["debt_to_equity"]
+
+            is_t1 = (ds <= q25) and (mdd >= mdd_limit) and (de < max_de)
             if is_t1:
                 t1_list.append(ticker)
                 tier_map[ticker] = "T1"
@@ -532,135 +542,90 @@ def generate_plain_english_reason(
     metrics: Dict[str, Any]
 ) -> str:
     """
-    Generates a beginner-friendly, plain-English explanation of why this stock was selected.
-    E.g.: 'Strong 12-month momentum (+82.4%), price above 200-day average, high beta (1.35). Qualified as Tier 1.'
+    Generates plain-English academic explanation for why a stock was selected.
+    Degrades gracefully if fundamental metrics are unavailable.
     """
-    parts = []
+    def _val(k, def_val=None):
+        v = metrics.get(k)
+        if v is None or pd.isna(v):
+            return def_val
+        try:
+            return float(v)
+        except (ValueError, TypeError):
+            return def_val
 
-    ret_12m = metrics.get("ret_12m", 0.0)
-    if ret_12m >= 0.35:
-        parts.append(f"Strong 12-month momentum (+{ret_12m*100:.1f}%)")
-    elif ret_12m >= 0.10:
-        parts.append(f"Solid 12-month returns (+{ret_12m*100:.1f}%)")
-    elif ret_12m > 0:
-        parts.append(f"Positive 1-year performance (+{ret_12m*100:.1f}%)")
+    beta = _val("beta_1y", 1.0)
+    roe = _val("roe")
+    sales = _val("sales_cagr_3y")
+    de = _val("debt_to_equity")
+    r12 = _val("ret_12m", 0.0) * 100.0
 
-    dist_dma = metrics.get("dist_200_dma", 0.0)
-    if dist_dma >= 0.15:
-        parts.append(f"trading comfortably above its 200-day average (+{dist_dma*100:.1f}%)")
-    elif dist_dma >= 0.0:
-        parts.append("price above 200-day average")
-
-    beta = metrics.get("beta_1y", 1.0)
-    if beta >= 1.20:
-        parts.append(f"high beta ({beta:.2f}) giving aggressive market upside")
-    elif beta >= 1.05:
-        parts.append(f"healthy beta ({beta:.2f})")
-    elif beta < 0.85 and index_type == "volatile":
-        parts.append(f"defensive low beta ({beta:.2f})")
-
-    dist_52w = metrics.get("dist_52w_high", -0.20)
-    if dist_52w >= -0.10:
-        parts.append("within 10% of 52-week high")
-    elif dist_52w >= -0.20:
-        parts.append("within 20% of 52-week high")
-
-    if index_type == "volatile":
-        vol = metrics.get("vol_252d", 0.0)
-        if vol >= 0.30:
-            parts.append(f"elevated volatility ({vol*100:.1f}%)")
-        elif metrics.get("mdd_2y", -0.50) > -0.30:
-            parts.append(f"well-contained 2-year drawdown ({metrics['mdd_2y']*100:.1f}%)")
-
-    tier_label = "Tier 1 (passed all strict filters)" if tier == "T1" else "Tier 2 (qualified via relaxed safety rules)"
-
-    if not parts:
-        return f"Satisfied midcap size, volume liquidity, and trend rules. Qualified as {tier_label}."
-
-    return f"{', '.join(parts)}. Qualified as {tier_label}."
+    if tier == "T1":
+        if index_type == "aggressive":
+            fund_parts = []
+            if roe is not None:
+                fund_parts.append(f"ROE {roe:.1f}%")
+            if de is not None:
+                fund_parts.append(f"D/E {de:.2f}")
+            if sales is not None:
+                fund_parts.append(f"positive 3Y sales growth {sales:.1f}%")
+            fund_desc = f"High fundamental quality ({', '.join(fund_parts)})" if fund_parts else "Robust technical & momentum profile"
+            return (
+                f"Selected as Tier 1 champion: {fund_desc}, active momentum (12M {r12:+.1f}%), "
+                f"and beta {beta:.2f} confirming aggressive equity factor tilt."
+            )
+        else:
+            de_desc = f"Exceptional balance sheet strength (D/E {de:.2f})" if de is not None else "Strong balance sheet and risk profile"
+            return (
+                f"Selected as Tier 1: {de_desc}, "
+                f"robust structural uptrend above 200-DMA, and top factor ranking."
+            )
+    else:
+        de_desc = f"sound debt/equity ({de:.2f})" if de is not None else "resilient liquidity and low leverage profile"
+        return (
+            f"Admitted via Tier 2 systematic safety net: Sustained mandatory 200-DMA uptrend "
+            f"and {de_desc} with relaxed secondary beta/growth hurdles."
+        )
 
 
-def apply_volatile_low_filters(
-    df: pd.DataFrame,
-    all_downside_devs: pd.Series,
-    ticker: str,
-    config: Dict[str, Any]
-) -> Tuple[bool, Dict[str, Any]]:
-    """
-    Applies Volatile Index (Low Mode) specific filters:
-    - Close > 200-DMA
-    - 2Y max drawdown better than -35% (i.e., max_dd > -0.35)
-    - Downside deviation in lowest quartile (<= 25th percentile of candidate universe).
-    """
-    vol_cfg = config.get("volatile_index", {})
-    low_filters = vol_cfg.get("low_mode_filters", {})
-
-    close = _get_series(df, ["Close", "close"])
-    if len(close) < 252:
-        return False, {"reason": "Insufficient history (<252 days)"}
-
-    curr_close = float(close.iloc[-1])
-    sma_200 = float(close.iloc[-min(len(close), 200):].mean())
-    sub_close = close.iloc[-min(len(close), 504):].values
-    running_max = np.maximum.accumulate(sub_close)
-    mdd_2y = float(np.min((sub_close - running_max) / running_max))
-
-    checks = {}
-
-    # 1. Close > 200-DMA
-    if low_filters.get("close_gt_200_dma", True):
-        checks["close_gt_200_dma"] = bool(curr_close > sma_200)
-
-    # 2. 2Y Max Drawdown better than -35%
-    mdd_limit = low_filters.get("max_drawdown_2y_limit", -0.35)
-    checks["mdd_better_than_limit"] = bool(mdd_2y > mdd_limit)
-
-    # 3. Downside deviation in lowest quartile
-    if low_filters.get("downside_dev_lowest_quartile", True) and not all_downside_devs.empty:
-        q25 = all_downside_devs.quantile(0.25)
-        stock_dd = all_downside_devs.get(ticker, np.nan)
-        checks["downside_dev_lowest_quartile"] = bool(not np.isnan(stock_dd) and stock_dd <= q25)
-
-    passed_all = all(checks.values())
-    checks["passed_volatile_low"] = passed_all
-    checks["max_drawdown_2y"] = mdd_2y
-    checks["sma_200"] = sma_200
-    checks["curr_close"] = curr_close
-
-    return passed_all, checks
+def filter_universe_aggressive(
+    eligible_universe: List[str],
+    stock_dfs: Dict[str, pd.DataFrame],
+    bench_df: pd.DataFrame,
+    current_date: pd.Timestamp,
+    fundamentals: Optional[Dict[str, Dict[str, Any]]] = None,
+    hard_filters_cfg: Optional[Dict[str, Any]] = None
+) -> Tuple[List[str], Dict[str, Any]]:
+    """Compatibility wrapper returning passing candidates and metrics map."""
+    t1, t2, tier_map, metrics_map = classify_universe_aggressive_tiered(
+        eligible_universe=eligible_universe,
+        stock_dfs=stock_dfs,
+        bench_df=bench_df,
+        current_date=current_date,
+        fundamentals=fundamentals,
+        hard_filters_cfg=hard_filters_cfg
+    )
+    return t1, metrics_map
 
 
 def filter_universe_volatile_low(
+    eligible_universe: List[str],
     stock_dfs: Dict[str, pd.DataFrame],
-    candidate_tickers: List[str],
-    config: Dict[str, Any]
-) -> List[str]:
-    """
-    Applies Volatile Low filters across candidates.
-    Precomputes downside deviations for quartile filtering.
-    """
-    downside_dev_dict = {}
-    for ticker in candidate_tickers:
-        df = stock_dfs.get(ticker)
-        if df is not None:
-            close = _get_series(df, ["Close", "close"])
-            if len(close) >= 252:
-                ret = close.iloc[-252:].pct_change().dropna().values
-                if len(ret) > 10:
-                    downside_sq = np.minimum(ret, 0.0) ** 2
-                    dd_val = float(np.sqrt(np.mean(downside_sq) * 252.0))
-                    downside_dev_dict[ticker] = dd_val
+    bench_df: pd.DataFrame,
+    current_date: pd.Timestamp,
+    fundamentals: Optional[Dict[str, Dict[str, Any]]] = None,
+    hard_filters_cfg: Optional[Dict[str, Any]] = None
+) -> Tuple[List[str], Dict[str, Any]]:
+    """Compatibility wrapper returning passing candidates and metrics map."""
+    t1, t2, tier_map, metrics_map = classify_universe_volatile_tiered(
+        eligible_universe=eligible_universe,
+        stock_dfs=stock_dfs,
+        bench_df=bench_df,
+        current_date=current_date,
+        mode="low",
+        fundamentals=fundamentals,
+        hard_filters_cfg=hard_filters_cfg
+    )
+    return t1, metrics_map
 
-    all_downside_devs = pd.Series(downside_dev_dict)
-    passed_tickers = []
-    for ticker in candidate_tickers:
-        df = stock_dfs.get(ticker)
-        if df is None:
-            continue
-        try:
-            passed, _ = apply_volatile_low_filters(df, all_downside_devs, ticker, config)
-            if passed:
-                passed_tickers.append(ticker)
-        except Exception:
-            continue
-    return passed_tickers
+

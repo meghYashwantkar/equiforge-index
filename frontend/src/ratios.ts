@@ -57,8 +57,6 @@ export const INVESTOPEDIA_URLS: Record<string, string> = {
   peg: 'https://www.investopedia.com/terms/p/pegratio.asp',
 
   // --- Stocks Tab Technicals, Fundamentals & Factors ---
-  adx: 'https://www.investopedia.com/terms/a/adx.asp',
-  rsi: 'https://www.investopedia.com/terms/r/rsi.asp',
   atr: 'https://www.investopedia.com/terms/a/atr.asp',
   atr_pct: 'https://www.investopedia.com/terms/a/atr.asp',
   vol_252d: 'https://www.investopedia.com/terms/v/volatility.asp',
@@ -89,7 +87,6 @@ export const INVESTOPEDIA_URLS: Record<string, string> = {
   cagr: 'https://www.investopedia.com/terms/c/cagr.asp',
   yearly_growth: 'https://www.investopedia.com/terms/c/cagr.asp',
   '200_dma': 'https://www.investopedia.com/terms/m/movingaverage.asp',
-  '50_dma': 'https://www.investopedia.com/terms/m/movingaverage.asp',
   dma_200: 'https://www.investopedia.com/terms/m/movingaverage.asp',
   moving_average: 'https://www.investopedia.com/terms/m/movingaverage.asp',
   equal_weight: 'https://www.investopedia.com/terms/e/equalweight.asp',
@@ -325,7 +322,7 @@ export const RISK_RETURN_RATIOS: RatioDefinition[] = [
 ];
 
 /**
- * Table B: Portfolio Fundamentals (Equal-Weighted Average of 100 Stocks vs Benchmark)
+ * Table B: Portfolio Fundamentals (Equal-Weighted Average of 50 Stocks vs Benchmark)
  */
 export const PORTFOLIO_FUNDAMENTALS: RatioDefinition[] = [
   {

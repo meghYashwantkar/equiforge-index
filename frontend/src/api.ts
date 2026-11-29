@@ -5,7 +5,10 @@ import {
   ConstituentsResponse,
   StockDetail,
   SensitivityItem,
-  ConfigPreviewResponse
+  ConfigPreviewResponse,
+  ValidationData,
+  BenchmarksResponse,
+  CompareSeriesResponse
 } from './types';
 
 const BASE_URL = import.meta.env.VITE_API_URL || '';
@@ -13,6 +16,18 @@ const BASE_URL = import.meta.env.VITE_API_URL || '';
 export async function fetchMeta(): Promise<MetaResponse> {
   const res = await fetch(`${BASE_URL}/api/meta`);
   if (!res.ok) throw new Error('Failed to fetch metadata');
+  return res.json();
+}
+
+export async function fetchBenchmarks(): Promise<BenchmarksResponse> {
+  const res = await fetch(`${BASE_URL}/api/benchmarks`);
+  if (!res.ok) throw new Error('Failed to fetch benchmarks');
+  return res.json();
+}
+
+export async function fetchBenchmarkCompareSeries(): Promise<CompareSeriesResponse> {
+  const res = await fetch(`${BASE_URL}/api/benchmarks/series`);
+  if (!res.ok) throw new Error('Failed to fetch benchmark compare series');
   return res.json();
 }
 
@@ -25,14 +40,16 @@ export async function refreshMarketData(): Promise<any> {
   return res.json();
 }
 
-export async function fetchStatus(): Promise<TerminalStatus> {
-  const res = await fetch(`${BASE_URL}/api/status`);
+export async function fetchStatus(displayBenchmark?: string): Promise<TerminalStatus> {
+  const q = displayBenchmark ? `?display_benchmark=${encodeURIComponent(displayBenchmark)}` : '';
+  const res = await fetch(`${BASE_URL}/api/status${q}`);
   if (!res.ok) throw new Error('Failed to fetch status');
   return res.json();
 }
 
-export async function fetchIndexData(indexType: string, mode: string = 'high'): Promise<IndexData> {
-  const res = await fetch(`${BASE_URL}/api/index/${indexType}?mode=${mode}`);
+export async function fetchIndexData(indexType: string, mode: string = 'high', displayBenchmark?: string): Promise<IndexData> {
+  const bmParam = displayBenchmark ? `&display_benchmark=${encodeURIComponent(displayBenchmark)}` : '';
+  const res = await fetch(`${BASE_URL}/api/index/${indexType}?mode=${mode}${bmParam}`);
   if (!res.ok) throw new Error(`Failed to fetch index data for ${indexType}`);
   return res.json();
 }
@@ -79,4 +96,17 @@ export async function fetchSensitivityGrid(indexType: string = 'aggressive'): Pr
   const res = await fetch(`${BASE_URL}/api/sensitivity?index_type=${indexType}`);
   if (!res.ok) throw new Error('Failed to fetch parameter sensitivity');
   return res.json();
+}
+
+export async function fetchValidationData(indexType: string = 'aggressive', mode: string = 'high', displayBenchmark?: string): Promise<ValidationData> {
+  const bmParam = displayBenchmark ? `&display_benchmark=${encodeURIComponent(displayBenchmark)}` : '';
+  const res = await fetch(`${BASE_URL}/api/validation?index_type=${indexType}&mode=${mode}${bmParam}`);
+  if (!res.ok) throw new Error('Failed to fetch validation data');
+  return res.json();
+}
+
+export async function downloadStockSnapshotMarkdown(ticker: string): Promise<string> {
+  const res = await fetch(`${BASE_URL}/api/stock/${ticker}/snapshot.md`);
+  if (!res.ok) throw new Error(`Failed to download snapshot for ${ticker}`);
+  return res.text();
 }

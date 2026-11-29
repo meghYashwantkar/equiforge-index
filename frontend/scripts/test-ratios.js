@@ -64,8 +64,6 @@ const TABLE_B_RATIOS = [
 
 // Metrics displayed in Stocks Tab & Stock Drawer factors
 const STOCKS_TAB_METRICS = [
-  'adx',
-  'rsi',
   'atr_pct',
   'vol_252d',
   'dist_52w_high',

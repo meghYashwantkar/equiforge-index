@@ -43,8 +43,8 @@ export const SectorBarChart: React.FC<SectorBarChartProps> = ({ sectors }) => {
           const item = params[0];
           return `<div style="font-family: Inter;">
             <div style="color: #FF9F1A; font-weight: 600; margin-bottom: 2px;">${item.name}</div>
-            <div style="font-family: 'JetBrains Mono';">${item.value} stocks (${item.value}.00% weight)</div>
-            <div style="color: #8A8A8A; font-size: 11px;">Max allowed: 25 stocks</div>
+            <div style="font-family: 'JetBrains Mono';">${item.value} stocks (${(item.value * 2).toFixed(2)}% weight)</div>
+            <div style="color: #8A8A8A; font-size: 11px;">Max allowed: 12 stocks (25.0%)</div>
           </div>`;
         },
       },
@@ -100,13 +100,13 @@ export const SectorBarChart: React.FC<SectorBarChartProps> = ({ sectors }) => {
               width: 1.5,
             },
             label: {
-              formatter: '25 Cap',
+              formatter: '12 Cap (25%)',
               position: 'end',
               color: '#FF9F1A',
               fontFamily: 'JetBrains Mono',
               fontSize: 10,
             },
-            data: [{ xAxis: 25 }],
+            data: [{ xAxis: 12 }],
           },
         },
       ],

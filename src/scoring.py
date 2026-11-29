@@ -1,31 +1,36 @@
 """
-Multi-Factor Cross-Sectional Scoring Engine for Equiforge.
-Computes winsorized z-scores and composite multi-factor scores for:
-1. Aggressive Growth & Momentum (Momentum, Growth, Quality, Technical Trend, Beta/Volatility, Value).
-2. Volatile High (Volatility, Beta, Growth, Quality, Momentum).
-3. Volatile Low (Low-Volatility, Quality, Value, Safety, Trend).
+Quantitative Multi-Factor Scoring Engine.
+Implements:
+1. Indicators grouped into standardized academic factors:
+   - Momentum: 12-1M return (Jegadeesh & Titman 1993), 6M relative strength vs benchmark
+   - Trend: Price / 200-DMA ratio
+   - Risk: 1Y Beta, 252d Volatility, Downside Deviation, 2Y Max Drawdown, ATR(14)/Price
+   - Quality: ROE, ROCE, Debt/Equity, Interest Coverage, Operating Margin Stability (Asness et al.)
+   - Growth: 3Y Sales CAGR, 3Y EPS CAGR, Latest Quarterly YoY Profit Growth
+   - Value: P/E vs Sector Median, P/B, EV/EBITDA, PEG (Fama & French)
+   - Cash Flow: CFO/PAT, Free Cash Flow Positive
+   - Safety: Promoter Pledge %, Piotroski F-Score (Piotroski 2000)
+2. Average z-score per factor, winsorized at +/-3 sd, sign-flipped where lower is better.
+3. Configurable sector-neutral z-scoring option.
+4. Validation that factor weights sum to 100.
+5. Ablation testing variants (Fundamentals only, Technicals/Risk only, Combined).
 """
 
-import os
-import sys
-
-ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-if ROOT_DIR not in sys.path:
-    sys.path.insert(0, ROOT_DIR)
-
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional, List
 import numpy as np
 import pandas as pd
 
 from src.indicators import (
-    calculate_roc_12_1,
-    calculate_roc,
-    calculate_adx,
+    calculate_sma,
     calculate_atr,
+    calculate_roc,
+    calculate_roc_12_1,
+    calculate_price_to_sma_ratio,
     calculate_rolling_volatility,
-    calculate_bollinger_width,
     calculate_beta,
-    calculate_gap_frequency,
+    calculate_downside_deviation,
+    calculate_max_drawdown,
+    calculate_52w_high_distance,
     winsorized_zscore
 )
 
@@ -39,7 +44,20 @@ def _get_series(df: pd.DataFrame, names: List[str]) -> pd.Series:
     for n in names:
         if n.lower() in col_map:
             return df[col_map[n.lower()]]
-    raise KeyError(f"None of {names} found in columns: {list(df.columns)}")
+    raise KeyError(f"None of {names} found in DataFrame columns: {list(df.columns)}")
+
+
+def validate_factor_weights(weights: Dict[str, float], tolerance: float = 0.01) -> bool:
+    """
+    Validates that factor weights sum to 100% (or 1.0 depending on scale).
+    Raises ValueError if weights do not sum to 100 (or 1.0).
+    """
+    total = sum(weights.values())
+    if abs(total - 100.0) <= tolerance:
+        return True
+    if abs(total - 1.0) <= (tolerance / 100.0):
+        return True
+    raise ValueError(f"Factor weights must sum to 100! Current sum is {total:.2f}")
 
 
 def compute_comprehensive_factor_metrics(
@@ -50,14 +68,15 @@ def compute_comprehensive_factor_metrics(
     roc_horizon_months: int = 12
 ) -> pd.DataFrame:
     """
-    Computes all raw technical and fundamental factor metrics for candidate stocks:
-    - Momentum: 12-1M ROC, 6M RS vs Benchmark
-    - Growth: 3Y Sales CAGR, 3Y EPS CAGR, Quarterly YoY profit growth
-    - Quality: ROE, ROCE, Debt/Equity, Interest Coverage, CFO/PAT
-    - Technical Trend: ADX(14), Proximity to 52W High
-    - Beta/Vol: 1Y Beta, 252d Volatility, ATR(14)/Price, Bollinger Width, Gap Freq
-    - Value: P/E, P/B, EV/EBITDA, PEG, Dividend Yield
-    - Safety: Piotroski Score, Promoter Pledge %, FCF Positive
+    Computes all raw technical, risk, and fundamental factor metrics for candidate stocks:
+    - Momentum: 12-1M return, 6M RS vs Benchmark
+    - Trend: Price / 200-DMA ratio
+    - Risk: 1Y Beta, 252d Volatility, Downside Deviation, 2Y Max Drawdown, ATR(14)/Price
+    - Quality: ROE, ROCE, Debt/Equity, Interest Coverage, Operating Margin Stability
+    - Growth: 3Y Sales CAGR, 3Y EPS CAGR, Quarterly YoY Profit Growth
+    - Value: P/E, P/B, EV/EBITDA, PEG
+    - Cash Flow: CFO/PAT, Free Cash Flow Positive
+    - Safety: Promoter Pledge %, Piotroski F-Score
     """
     records = []
 
@@ -76,7 +95,6 @@ def compute_comprehensive_factor_metrics(
             close = _get_series(df, ["Close", "close"])
             high = _get_series(df, ["High", "high"])
             low = _get_series(df, ["Low", "low"])
-            open_p = _get_series(df, ["Open", "open"])
         except KeyError:
             continue
 
@@ -84,7 +102,7 @@ def compute_comprehensive_factor_metrics(
         if curr_price <= 0:
             continue
 
-        # 1. Momentum: ROC 12-1M or 6M
+        # 1. Momentum: 12-1M ROC or 6M ROC
         if roc_horizon_months == 6:
             roc_val = float(calculate_roc(close, 126).iloc[-1])
         else:
@@ -92,103 +110,196 @@ def compute_comprehensive_factor_metrics(
         if np.isnan(roc_val):
             roc_val = 0.0
 
-        # 6M Relative Strength
+        # 6M Relative Strength vs Benchmark
         stock_ret_6m = float((curr_price - close.iloc[-min(len(close), 126)]) / close.iloc[-min(len(close), 126)]) if len(close) >= 126 else 0.0
         rs_6m = stock_ret_6m - bench_ret_6m
 
-        # 2. Technical Trend: ADX(14) & 52W High Distance
-        tail_w = min(len(close), 80)
-        adx_series = calculate_adx(high.iloc[-tail_w:], low.iloc[-tail_w:], close.iloc[-tail_w:], 14)
-        adx_val = float(adx_series.iloc[-1]) if not adx_series.empty and not np.isnan(adx_series.iloc[-1]) else 20.0
+        # 2. Trend: Price / 200-DMA ratio
+        sma_200 = float(close.iloc[-min(len(close), 200):].mean())
+        price_to_200_dma = (curr_price / sma_200) if sma_200 > 0 else 1.0
 
-        max_52w = float(close.iloc[-min(len(close), 252):].max())
-        high_52w_dist = float((curr_price / max_52w) - 1.0) if max_52w > 0 else 0.0
-
-        # 3. Beta & Volatility
+        # 3. Risk & Volatility
         b_tail = min(len(close), 252)
         s_ret = close.iloc[-b_tail:].pct_change().dropna()
-        b_ret = bench_close.loc[s_ret.index].pct_change().dropna()
-        df_ab = pd.DataFrame({"s": s_ret, "b": b_ret}).dropna()
-        if len(df_ab) >= 30 and df_ab["b"].var() > 1e-12:
-            beta_1y = float(df_ab["s"].cov(df_ab["b"]) / df_ab["b"].var())
+        common_idx = s_ret.index.intersection(bench_close.index)
+        if len(common_idx) >= 30:
+            s_ret_c = s_ret.loc[common_idx]
+            b_ret = bench_close.loc[common_idx].pct_change().dropna()
+            df_ab = pd.DataFrame({"s": s_ret_c, "b": b_ret}).dropna()
+            if len(df_ab) >= 30 and df_ab["b"].var() > 1e-12:
+                beta_1y = float(df_ab["s"].cov(df_ab["b"]) / df_ab["b"].var())
+            else:
+                beta_1y = 1.0
         else:
             beta_1y = 1.0
 
         vol_252d = float(s_ret.std() * np.sqrt(252.0)) if len(s_ret) > 20 else 0.25
 
+        # Downside deviation (annualized)
+        neg_ret = s_ret[s_ret < 0.0]
+        downside_dev = float(np.sqrt(np.mean(neg_ret ** 2) * 252.0)) if len(neg_ret) > 5 else (vol_252d * 0.70)
+
+        # 2Y Max Drawdown (504 days)
+        sub_close = close.iloc[-min(len(close), 504):].values
+        running_max = np.maximum.accumulate(sub_close)
+        drawdowns = (sub_close - running_max) / np.where(running_max == 0, np.nan, running_max)
+        mdd_2y = float(np.min(drawdowns)) if len(drawdowns) > 0 else 0.0
+
+        # ATR(14) / Price
         atr_series = calculate_atr(high.iloc[-40:], low.iloc[-40:], close.iloc[-40:], 14)
         atr_val = float(atr_series.iloc[-1]) if not atr_series.empty and not np.isnan(atr_series.iloc[-1]) else (curr_price * 0.02)
         atr_pct = (atr_val / curr_price) if curr_price > 0 else 0.02
 
-        sub_20 = close.iloc[-20:]
-        bbw = float((4.0 * sub_20.std()) / sub_20.mean()) if sub_20.mean() > 0 else 0.10
+        # 52-Week High Distance
+        max_52w = float(close.iloc[-min(len(close), 252):].max())
+        high_52w_dist = float((curr_price / max_52w) - 1.0) if max_52w > 0 else 0.0
 
-        o_sub = open_p.iloc[-min(len(open_p), 252):].values
-        c_prev = close.iloc[-min(len(close), 253):-1].values
-        if len(o_sub) == len(c_prev) and len(o_sub) > 0:
-            gap_freq = float(np.mean(np.abs(o_sub / c_prev - 1.0) > 0.025))
-        else:
-            gap_freq = 0.05
-
-        # 4. Fundamentals
+        # 4. Fundamentals (with 45-day lag applied from loader; np.nan if missing)
         fund = (fundamentals or {}).get(ticker, {})
-        roe = float(fund.get("roe", 15.0))
-        roce = float(fund.get("roce", 16.0))
-        debt_to_equity = float(fund.get("debt_to_equity", 0.5))
-        interest_coverage = float(fund.get("interest_coverage", 6.0))
-        cfo_to_pat = float(fund.get("cfo_to_pat", 0.9))
+        sector = fund.get("sector", "Diversified")
 
-        sales_cagr_3y = float(fund.get("sales_cagr_3y", 12.0))
-        eps_cagr_3y = float(fund.get("eps_cagr_3y", 14.0))
-        profit_growth = float(fund.get("quarterly_yoy_profit_growth", 15.0))
+        def _get_val(k, default=np.nan):
+            v = fund.get(k)
+            if v is None or pd.isna(v):
+                return default
+            try:
+                return float(v)
+            except (ValueError, TypeError):
+                return default
 
-        pe = float(fund.get("pe", 25.0))
-        pb = float(fund.get("pb", 4.0))
-        ev_to_ebitda = float(fund.get("ev_to_ebitda", 15.0))
-        peg_ratio = float(fund.get("peg_ratio", 1.5))
-        dividend_yield = float(fund.get("dividend_yield", 1.2))
+        roe = _get_val("roe")
+        roce = _get_val("roce")
+        debt_to_equity = _get_val("debt_to_equity")
+        interest_coverage = _get_val("interest_coverage")
+        op_margin_stability = _get_val("op_margin_stability")
 
-        piotroski_score = int(fund.get("piotroski_score", 7))
-        promoter_pledge_pct = float(fund.get("promoter_pledge_pct", 5.0))
-        fcf_positive = 1.0 if fund.get("fcf_positive", True) else 0.0
+        sales_cagr_3y = _get_val("sales_cagr_3y")
+        eps_cagr_3y = _get_val("eps_cagr_3y")
+        profit_growth = _get_val("quarterly_yoy_profit_growth", _get_val("profit_growth"))
+
+        pe = _get_val("pe")
+        pb = _get_val("pb")
+        ev_to_ebitda = _get_val("ev_to_ebitda")
+        peg_ratio = _get_val("peg_ratio")
+
+        cfo_to_pat = _get_val("cfo_to_pat")
+        fcf_pos = fund.get("fcf_positive")
+        fcf_positive = np.nan if fcf_pos is None else (1.0 if fcf_pos else 0.0)
+
+        promoter_pledge_pct = _get_val("promoter_pledge_pct")
+        piot = fund.get("piotroski_score", fund.get("piotroski_f_score"))
+        piotroski_score = np.nan if piot is None or pd.isna(piot) else float(piot)
 
         records.append({
             "ticker": ticker,
+            "sector": sector,
             # Momentum
             "roc_12_1": roc_val,
             "rs_benchmark_6m": rs_6m,
-            # Growth
-            "sales_cagr_3y": sales_cagr_3y,
-            "eps_cagr_3y": eps_cagr_3y,
-            "profit_growth": profit_growth,
+            # Trend
+            "price_to_200_dma": price_to_200_dma,
+            # Risk
+            "beta_1y": beta_1y,
+            "volatility_252d": vol_252d,
+            "downside_deviation": downside_dev,
+            "max_drawdown_2y": mdd_2y,
+            "atr_pct_14": atr_pct,
+            "high_52w_dist": high_52w_dist,
             # Quality
             "roe": roe,
             "roce": roce,
             "debt_to_equity": debt_to_equity,
             "interest_coverage": interest_coverage,
-            "cfo_to_pat": cfo_to_pat,
-            # Technical Trend
-            "adx_14": adx_val,
-            "high_52w_dist": high_52w_dist,
-            # Beta & Volatility
-            "beta_1y": beta_1y,
-            "volatility_252d": vol_252d,
-            "atr_pct_14": atr_pct,
-            "bollinger_width": bbw,
-            "gap_frequency": gap_freq,
+            "op_margin_stability": op_margin_stability,
+            # Growth
+            "sales_cagr_3y": sales_cagr_3y,
+            "eps_cagr_3y": eps_cagr_3y,
+            "profit_growth": profit_growth,
             # Value
             "pe": pe,
             "pb": pb,
             "ev_to_ebitda": ev_to_ebitda,
             "peg_ratio": peg_ratio,
-            "dividend_yield": dividend_yield,
+            # Cash Flow
+            "cfo_to_pat": cfo_to_pat,
+            "fcf_positive": fcf_positive,
             # Safety
-            "piotroski_score": piotroski_score,
             "promoter_pledge_pct": promoter_pledge_pct,
-            "fcf_positive": fcf_positive
+            "piotroski_score": piotroski_score
         })
 
     return pd.DataFrame(records)
+
+
+def _compute_standard_factor_zscores(
+    raw_df: pd.DataFrame,
+    sector_neutral: bool = False
+) -> pd.DataFrame:
+    """
+    Standardizes each grouped academic factor from raw metrics:
+    - Momentum: average z(12-1M ROC, 6M RS)
+    - Trend: z(price / 200-DMA ratio)
+    - Risk/Beta: average z(1Y Beta, 252d Volatility, ATR/Price)
+    - Low-Volatility: average z(-Volatility, -Downside Dev, Max Drawdown)
+    - Quality: average z(ROE, ROCE, -D/E, Interest Coverage, Op Margin Stability)
+    - Growth: average z(3Y Sales CAGR, 3Y EPS CAGR, Profit Growth)
+    - Value: average z(-P/E, -P/B, -EV/EBITDA, -PEG)
+    - Cash Flow: average z(CFO/PAT, FCF Positive)
+    - Safety: average z(-Promoter Pledge %, Piotroski F-Score)
+    """
+    df = raw_df.copy()
+    groups = df["sector"] if sector_neutral and "sector" in df.columns else None
+
+    # Momentum (+)
+    z_roc = winsorized_zscore(df["roc_12_1"], groups=groups)
+    z_rs = winsorized_zscore(df["rs_benchmark_6m"], groups=groups)
+    df["factor_momentum"] = (z_roc + z_rs) / 2.0
+
+    # Trend (+)
+    df["factor_trend"] = winsorized_zscore(df["price_to_200_dma"], groups=groups)
+
+    # Risk / Beta (Aggressive: high beta/vol positive; Low-vol: negative)
+    z_beta = winsorized_zscore(df["beta_1y"], groups=groups)
+    z_vol = winsorized_zscore(df["volatility_252d"], groups=groups)
+    z_atr = winsorized_zscore(df["atr_pct_14"], groups=groups)
+    df["factor_risk_beta"] = (z_beta + z_vol + z_atr) / 3.0
+
+    z_downside = winsorized_zscore(df["downside_deviation"], groups=groups)
+    z_mdd = winsorized_zscore(df["max_drawdown_2y"], groups=groups) # mdd is negative, higher is better
+    df["factor_low_volatility"] = (-z_vol - z_downside + z_mdd) / 3.0
+
+    # Quality (+)
+    z_roe = winsorized_zscore(df["roe"], groups=groups)
+    z_roce = winsorized_zscore(df["roce"], groups=groups)
+    z_de = winsorized_zscore(df["debt_to_equity"], groups=groups)
+    z_ic = winsorized_zscore(df["interest_coverage"], groups=groups)
+    z_stab = winsorized_zscore(df["op_margin_stability"], groups=groups)
+    df["factor_quality"] = (z_roe + z_roce - z_de + z_ic + z_stab) / 5.0
+
+    # Growth (+)
+    z_sales = winsorized_zscore(df["sales_cagr_3y"], groups=groups)
+    z_eps = winsorized_zscore(df["eps_cagr_3y"], groups=groups)
+    z_profit = winsorized_zscore(df["profit_growth"], groups=groups)
+    df["factor_growth"] = (z_sales + z_eps + z_profit) / 3.0
+
+    # Value (sign-flipped: lower is better)
+    z_pe = winsorized_zscore(df["pe"], groups=groups)
+    z_pb = winsorized_zscore(df["pb"], groups=groups)
+    z_ev = winsorized_zscore(df["ev_to_ebitda"], groups=groups)
+    z_peg = winsorized_zscore(df["peg_ratio"], groups=groups)
+    df["factor_value"] = (-z_pe - z_pb - z_ev - z_peg) / 4.0
+
+    # Cash Flow (+)
+    z_cfo = winsorized_zscore(df["cfo_to_pat"], groups=groups)
+    z_fcf = winsorized_zscore(df["fcf_positive"], groups=groups)
+    df["factor_cash_flow"] = (z_cfo + z_fcf) / 2.0
+
+    # Safety (+)
+    z_pledge = winsorized_zscore(df["promoter_pledge_pct"], groups=groups)
+    z_piotroski = winsorized_zscore(df["piotroski_score"], groups=groups)
+    df["factor_safety"] = (-z_pledge + z_piotroski) / 2.0
+
+    return df
 
 
 def compute_aggressive_scores(
@@ -198,17 +309,18 @@ def compute_aggressive_scores(
     fundamentals: Optional[Dict[str, Dict[str, Any]]] = None,
     raw_df: Optional[pd.DataFrame] = None,
     weights_config: Optional[Dict[str, float]] = None,
-    roc_horizon_months: int = 12
+    roc_horizon_months: int = 12,
+    sector_neutral: bool = False
 ) -> pd.DataFrame:
     """
     Computes composite winsorized multi-factor score for Aggressive Index.
-    Factor Weights Default:
-      - Momentum: 30%
-      - Growth: 25%
-      - Quality: 15%
-      - Technical Trend: 15%
-      - Beta / Volatility: 10%
-      - Value: 5%
+    Factor Weights Default (must sum to 100):
+      - Growth: 30
+      - Quality: 25
+      - Momentum: 20
+      - Value: 10
+      - Risk/Beta: 10
+      - Trend: 5
     """
     if raw_df is None:
         if stock_dfs is None or bench_close is None or candidate_tickers is None:
@@ -224,102 +336,80 @@ def compute_aggressive_scores(
     if raw_df.empty:
         return pd.DataFrame()
 
-    df = raw_df.copy()
-
-    # Calculate winsorized z-scores for each sub-metric
-    z_roc = winsorized_zscore(df["roc_12_1"])
-    z_rs = winsorized_zscore(df["rs_benchmark_6m"])
-    df["factor_momentum"] = 0.60 * z_roc + 0.40 * z_rs
-
-    z_sales = winsorized_zscore(df["sales_cagr_3y"])
-    z_eps = winsorized_zscore(df["eps_cagr_3y"])
-    z_profit = winsorized_zscore(df["profit_growth"])
-    df["factor_growth"] = (z_sales + z_eps + z_profit) / 3.0
-
-    z_roe = winsorized_zscore(df["roe"])
-    z_roce = winsorized_zscore(df["roce"])
-    z_de = winsorized_zscore(df["debt_to_equity"])
-    z_ic = winsorized_zscore(df["interest_coverage"])
-    z_cfo = winsorized_zscore(df["cfo_to_pat"])
-    df["factor_quality"] = (z_roe + z_roce - z_de + z_ic + z_cfo) / 5.0
-
-    z_adx = winsorized_zscore(df["adx_14"])
-    z_52w = winsorized_zscore(df["high_52w_dist"])
-    df["factor_technical_trend"] = 0.50 * z_adx + 0.50 * z_52w
-
-    z_beta = winsorized_zscore(df["beta_1y"])
-    z_vol = winsorized_zscore(df["volatility_252d"])
-    z_atr = winsorized_zscore(df["atr_pct_14"])
-    df["factor_beta_volatility"] = (z_beta + z_vol + z_atr) / 3.0
-
-    z_pe = winsorized_zscore(df["pe"])
-    z_pb = winsorized_zscore(df["pb"])
-    z_ev = winsorized_zscore(df["ev_to_ebitda"])
-    z_peg = winsorized_zscore(df["peg_ratio"])
-    z_div = winsorized_zscore(df["dividend_yield"])
-    df["factor_value"] = (-z_pe - z_pb - z_ev - z_peg + z_div) / 5.0
+    df = _compute_standard_factor_zscores(raw_df, sector_neutral=sector_neutral)
 
     weights = weights_config or {
-        "momentum": 0.30,
-        "growth": 0.25,
-        "quality": 0.15,
-        "technical_trend": 0.15,
-        "beta_volatility": 0.10,
-        "value": 0.05
+        "growth": 30.0,
+        "quality": 25.0,
+        "momentum": 20.0,
+        "value": 10.0,
+        "risk_beta": 10.0,
+        "trend": 5.0
     }
+    validate_factor_weights(weights)
 
-    # Normalize weights
-    total_w = sum(weights.values()) if sum(weights.values()) > 0 else 1.0
-    w_m = weights.get("momentum", 0.30) / total_w
-    w_g = weights.get("growth", 0.25) / total_w
-    w_q = weights.get("quality", 0.15) / total_w
-    w_t = weights.get("technical_trend", 0.15) / total_w
-    w_bv = weights.get("beta_volatility", 0.10) / total_w
-    w_v = weights.get("value", 0.05) / total_w
+    # Normalize weights to scale to 1.0 for linear combination
+    total_w = sum(weights.values())
+    w_growth = weights.get("growth", 30.0) / total_w
+    w_qual = weights.get("quality", 25.0) / total_w
+    w_mom = weights.get("momentum", 20.0) / total_w
+    w_val = weights.get("value", 10.0) / total_w
+    w_risk = (weights.get("risk_beta", weights.get("beta_volatility", 10.0))) / total_w
+    w_trend = weights.get("trend", weights.get("technical_trend", 5.0)) / total_w
 
-    df["composite_zscore"] = (
-        w_m * df["factor_momentum"] +
-        w_g * df["factor_growth"] +
-        w_q * df["factor_quality"] +
-        w_t * df["factor_technical_trend"] +
-        w_bv * df["factor_beta_volatility"] +
-        w_v * df["factor_value"]
-    )
-
-    n_stocks = len(df)
-    if n_stocks > 1:
-        df["composite_score"] = df["composite_zscore"].rank(pct=True) * 100.0
+    # Normalize active factor weights (if fundamentals are unavailable, rescale price factors)
+    raw_factor_weights = {
+        "factor_growth": w_growth,
+        "factor_quality": w_qual,
+        "factor_momentum": w_mom,
+        "factor_value": w_val,
+        "factor_risk_beta": w_risk,
+        "factor_trend": w_trend
+    }
+    active_weights = {col: w for col, w in raw_factor_weights.items() if col in df.columns and df[col].std() > 1e-6}
+    if active_weights:
+        active_sum = sum(active_weights.values())
+        df["composite_score"] = sum((w / active_sum) * df[col] for col, w in active_weights.items())
     else:
-        df["composite_score"] = 50.0
+        df["composite_score"] = (
+            w_growth * df["factor_growth"] +
+            w_qual * df["factor_quality"] +
+            w_mom * df["factor_momentum"] +
+            w_val * df["factor_value"] +
+            w_risk * df["factor_risk_beta"] +
+            w_trend * df["factor_trend"]
+        )
 
-    df = df.sort_values(by="composite_score", ascending=False).reset_index(drop=True)
-    df["rank"] = df.index + 1
-    return df
+    # Clean display score in 0-100 range
+    min_s = df["composite_score"].min()
+    max_s = df["composite_score"].max()
+    if max_s > min_s:
+        df["display_score"] = ((df["composite_score"] - min_s) / (max_s - min_s)) * 100.0
+    else:
+        df["display_score"] = 50.0
+
+    return df.sort_values(by="composite_score", ascending=False).reset_index(drop=True)
 
 
-def compute_volatile_scores(
+def compute_volatile_high_scores(
     stock_dfs: Optional[Dict[str, pd.DataFrame]] = None,
     bench_close: Optional[pd.Series] = None,
     candidate_tickers: Optional[List[str]] = None,
     fundamentals: Optional[Dict[str, Dict[str, Any]]] = None,
     raw_df: Optional[pd.DataFrame] = None,
-    mode: str = "high",
-    weights_config: Optional[Dict[str, float]] = None
+    weights_config: Optional[Dict[str, float]] = None,
+    roc_horizon_months: int = 12,
+    sector_neutral: bool = False,
+    **kwargs
 ) -> pd.DataFrame:
     """
-    Computes composite winsorized z-scores for Volatile Index.
-    In High mode:
-      - Volatility: 40%
-      - Beta: 15%
-      - Growth: 15%
-      - Quality: 15%
-      - Momentum: 15%
-    In Low mode:
-      - Low-volatility: 35%
-      - Quality: 25%
-      - Value: 15%
-      - Safety: 15%
-      - Trend: 10%
+    Computes composite multi-factor score for Volatile High Index.
+    Factor Weights Default (must sum to 100):
+      - Volatility: 35
+      - Growth: 20
+      - Quality: 20
+      - Beta: 15
+      - Momentum: 10
     """
     if raw_df is None:
         if stock_dfs is None or bench_close is None or candidate_tickers is None:
@@ -328,99 +418,230 @@ def compute_volatile_scores(
             stock_dfs=stock_dfs,
             bench_close=bench_close,
             candidate_tickers=candidate_tickers,
-            fundamentals=fundamentals
+            fundamentals=fundamentals,
+            roc_horizon_months=roc_horizon_months
         )
 
     if raw_df.empty:
         return pd.DataFrame()
 
-    df = raw_df.copy()
+    df = _compute_standard_factor_zscores(raw_df, sector_neutral=sector_neutral)
 
-    # Z-scores
+    weights = weights_config or {
+        "volatility": 35.0,
+        "growth": 20.0,
+        "quality": 20.0,
+        "beta": 15.0,
+        "momentum": 10.0
+    }
+    validate_factor_weights(weights)
+
+    total_w = sum(weights.values())
+    w_vol = weights.get("volatility", 35.0) / total_w
+    w_growth = weights.get("growth", 20.0) / total_w
+    w_qual = weights.get("quality", 20.0) / total_w
+    w_beta = weights.get("beta", 15.0) / total_w
+    w_mom = weights.get("momentum", 10.0) / total_w
+
     z_vol = winsorized_zscore(df["volatility_252d"])
-    z_atr = winsorized_zscore(df["atr_pct_14"])
-    z_bbw = winsorized_zscore(df["bollinger_width"])
-    factor_vol = (z_vol + z_atr + z_bbw) / 3.0
-
     z_beta = winsorized_zscore(df["beta_1y"])
-    factor_beta = z_beta
 
-    z_sales = winsorized_zscore(df["sales_cagr_3y"])
-    z_eps = winsorized_zscore(df["eps_cagr_3y"])
-    factor_growth = (z_sales + z_eps) / 2.0
-
-    z_roe = winsorized_zscore(df["roe"])
-    z_roce = winsorized_zscore(df["roce"])
-    z_de = winsorized_zscore(df["debt_to_equity"])
-    factor_quality = (z_roe + z_roce - z_de) / 3.0
-
-    z_roc = winsorized_zscore(df["roc_12_1"])
-    factor_momentum = z_roc
-
-    z_pe = winsorized_zscore(df["pe"])
-    z_pb = winsorized_zscore(df["pb"])
-    z_div = winsorized_zscore(df["dividend_yield"])
-    factor_value = (-z_pe - z_pb + z_div) / 3.0
-
-    z_piot = winsorized_zscore(df["piotroski_score"])
-    z_pledge = winsorized_zscore(df["promoter_pledge_pct"])
-    factor_safety = (z_piot - z_pledge) / 2.0
-
-    z_adx = winsorized_zscore(df["adx_14"])
-    factor_trend = z_adx
-
-    if mode.lower() == "high":
-        weights = weights_config or {
-            "volatility": 0.40,
-            "beta": 0.15,
-            "growth": 0.15,
-            "quality": 0.15,
-            "momentum": 0.15
-        }
-        total_w = sum(weights.values()) if sum(weights.values()) > 0 else 1.0
-        w_vol = weights.get("volatility", 0.40) / total_w
-        w_beta = weights.get("beta", 0.15) / total_w
-        w_growth = weights.get("growth", 0.15) / total_w
-        w_quality = weights.get("quality", 0.15) / total_w
-        w_mom = weights.get("momentum", 0.15) / total_w
-
-        df["composite_zscore"] = (
-            w_vol * factor_vol +
-            w_beta * factor_beta +
-            w_growth * factor_growth +
-            w_quality * factor_quality +
-            w_mom * factor_momentum
-        )
-    else:  # Low mode
-        weights = weights_config or {
-            "low_volatility": 0.35,
-            "quality": 0.25,
-            "value": 0.15,
-            "safety": 0.15,
-            "trend": 0.10
-        }
-        total_w = sum(weights.values()) if sum(weights.values()) > 0 else 1.0
-        w_lvol = weights.get("low_volatility", 0.35) / total_w
-        w_qual = weights.get("quality", 0.25) / total_w
-        w_val = weights.get("value", 0.15) / total_w
-        w_safe = weights.get("safety", 0.15) / total_w
-        w_trnd = weights.get("trend", 0.10) / total_w
-
-        # In Low Mode, lower volatility receives higher score (-factor_vol, -factor_beta)
-        df["composite_zscore"] = (
-            w_lvol * (-factor_vol) +
-            w_qual * factor_quality +
-            w_val * factor_value +
-            w_safe * factor_safety +
-            w_trnd * factor_trend
-        )
-
-    n_stocks = len(df)
-    if n_stocks > 1:
-        df["composite_score"] = df["composite_zscore"].rank(pct=True) * 100.0
+    df["z_vol"] = z_vol
+    df["z_beta"] = z_beta
+    raw_factor_weights = {
+        "z_vol": w_vol,
+        "factor_growth": w_growth,
+        "factor_quality": w_qual,
+        "z_beta": w_beta,
+        "factor_momentum": w_mom
+    }
+    active_weights = {col: w for col, w in raw_factor_weights.items() if col in df.columns and df[col].std() > 1e-6}
+    if active_weights:
+        active_sum = sum(active_weights.values())
+        df["composite_score"] = sum((w / active_sum) * df[col] for col, w in active_weights.items())
     else:
-        df["composite_score"] = 50.0
+        df["composite_score"] = (
+            w_vol * z_vol +
+            w_growth * df["factor_growth"] +
+            w_qual * df["factor_quality"] +
+            w_beta * z_beta +
+            w_mom * df["factor_momentum"]
+        )
 
-    df = df.sort_values(by="composite_score", ascending=False).reset_index(drop=True)
-    df["rank"] = df.index + 1
-    return df
+    min_s = df["composite_score"].min()
+    max_s = df["composite_score"].max()
+    if max_s > min_s:
+        df["display_score"] = ((df["composite_score"] - min_s) / (max_s - min_s)) * 100.0
+    else:
+        df["display_score"] = 50.0
+
+    return df.sort_values(by="composite_score", ascending=False).reset_index(drop=True)
+
+
+def compute_volatile_low_scores(
+    stock_dfs: Optional[Dict[str, pd.DataFrame]] = None,
+    bench_close: Optional[pd.Series] = None,
+    candidate_tickers: Optional[List[str]] = None,
+    fundamentals: Optional[Dict[str, Dict[str, Any]]] = None,
+    raw_df: Optional[pd.DataFrame] = None,
+    weights_config: Optional[Dict[str, float]] = None,
+    roc_horizon_months: int = 12,
+    sector_neutral: bool = False,
+    **kwargs
+) -> pd.DataFrame:
+    """
+    Computes composite multi-factor score for Volatile Low Index.
+    Factor Weights Default (must sum to 100):
+      - Low-volatility: 35
+      - Quality: 30
+      - Value: 15
+      - Safety: 10
+      - Trend: 10
+    """
+    if raw_df is None:
+        if stock_dfs is None or bench_close is None or candidate_tickers is None:
+            return pd.DataFrame()
+        raw_df = compute_comprehensive_factor_metrics(
+            stock_dfs=stock_dfs,
+            bench_close=bench_close,
+            candidate_tickers=candidate_tickers,
+            fundamentals=fundamentals,
+            roc_horizon_months=roc_horizon_months
+        )
+
+    if raw_df.empty:
+        return pd.DataFrame()
+
+    df = _compute_standard_factor_zscores(raw_df, sector_neutral=sector_neutral)
+
+    weights = weights_config or {
+        "low_volatility": 35.0,
+        "quality": 30.0,
+        "value": 15.0,
+        "safety": 10.0,
+        "trend": 10.0
+    }
+    validate_factor_weights(weights)
+
+    total_w = sum(weights.values())
+    w_low_vol = weights.get("low_volatility", 35.0) / total_w
+    w_qual = weights.get("quality", 30.0) / total_w
+    w_val = weights.get("value", 15.0) / total_w
+    w_safe = weights.get("safety", 10.0) / total_w
+    w_trend = weights.get("trend", 10.0) / total_w
+
+    raw_factor_weights = {
+        "factor_low_volatility": w_low_vol,
+        "factor_quality": w_qual,
+        "factor_value": w_val,
+        "factor_safety": w_safe,
+        "factor_trend": w_trend
+    }
+    active_weights = {col: w for col, w in raw_factor_weights.items() if col in df.columns and df[col].std() > 1e-6}
+    if active_weights:
+        active_sum = sum(active_weights.values())
+        df["composite_score"] = sum((w / active_sum) * df[col] for col, w in active_weights.items())
+    else:
+        df["composite_score"] = (
+            w_low_vol * df["factor_low_volatility"] +
+            w_qual * df["factor_quality"] +
+            w_val * df["factor_value"] +
+            w_safe * df["factor_safety"] +
+            w_trend * df["factor_trend"]
+        )
+
+    min_s = df["composite_score"].min()
+    max_s = df["composite_score"].max()
+    if max_s > min_s:
+        df["display_score"] = ((df["composite_score"] - min_s) / (max_s - min_s)) * 100.0
+    else:
+        df["display_score"] = 50.0
+
+    return df.sort_values(by="composite_score", ascending=False).reset_index(drop=True)
+
+
+def compute_ablation_scores(
+    variant: str,
+    raw_df: pd.DataFrame,
+    sector_neutral: bool = False
+) -> pd.DataFrame:
+    """
+    Computes ablation test scoring variants:
+    1. 'fundamentals_only': 50% Growth + 35% Quality + 15% Value
+    2. 'technicals_only': 55% Momentum + 30% Risk/Beta + 15% Trend
+    3. 'combined': Full model (Growth 30, Quality 25, Momentum 20, Value 10, Risk/Beta 10, Trend 5)
+    """
+    if raw_df.empty:
+        return pd.DataFrame()
+
+    df = _compute_standard_factor_zscores(raw_df, sector_neutral=sector_neutral)
+
+    if variant == "fundamentals_only":
+        df["composite_score"] = (
+            0.50 * df["factor_growth"] +
+            0.35 * df["factor_quality"] +
+            0.15 * df["factor_value"]
+        )
+    elif variant == "technicals_only":
+        df["composite_score"] = (
+            0.55 * df["factor_momentum"] +
+            0.30 * df["factor_risk_beta"] +
+            0.15 * df["factor_trend"]
+        )
+    else: # 'combined'
+        df["composite_score"] = (
+            0.30 * df["factor_growth"] +
+            0.25 * df["factor_quality"] +
+            0.20 * df["factor_momentum"] +
+            0.10 * df["factor_value"] +
+            0.10 * df["factor_risk_beta"] +
+            0.05 * df["factor_trend"]
+        )
+
+    min_s = df["composite_score"].min()
+    max_s = df["composite_score"].max()
+    if max_s > min_s:
+        df["display_score"] = ((df["composite_score"] - min_s) / (max_s - min_s)) * 100.0
+    else:
+        df["display_score"] = 50.0
+
+    return df.sort_values(by="composite_score", ascending=False).reset_index(drop=True)
+
+
+def compute_volatile_scores(
+    mode: str = "high",
+    stock_dfs: Optional[Dict[str, pd.DataFrame]] = None,
+    bench_close: Optional[pd.Series] = None,
+    candidate_tickers: Optional[List[str]] = None,
+    fundamentals: Optional[Dict[str, Dict[str, Any]]] = None,
+    raw_df: Optional[pd.DataFrame] = None,
+    weights_config: Optional[Dict[str, float]] = None,
+    roc_horizon_months: int = 12,
+    sector_neutral: bool = False,
+    **kwargs
+) -> pd.DataFrame:
+    """Dispatches to high or low volatile score calculator."""
+    if mode == "low":
+        return compute_volatile_low_scores(
+            stock_dfs=stock_dfs,
+            bench_close=bench_close,
+            candidate_tickers=candidate_tickers,
+            fundamentals=fundamentals,
+            raw_df=raw_df,
+            weights_config=weights_config,
+            roc_horizon_months=roc_horizon_months,
+            sector_neutral=sector_neutral,
+            **kwargs
+        )
+    return compute_volatile_high_scores(
+        stock_dfs=stock_dfs,
+        bench_close=bench_close,
+        candidate_tickers=candidate_tickers,
+        fundamentals=fundamentals,
+        raw_df=raw_df,
+        weights_config=weights_config,
+        roc_horizon_months=roc_horizon_months,
+        sector_neutral=sector_neutral,
+        **kwargs
+    )
+

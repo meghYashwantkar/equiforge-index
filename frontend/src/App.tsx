@@ -1,28 +1,37 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { fetchStatus, fetchIndexData, fetchConstituents, fetchMeta } from './api';
-import { TerminalStatus, IndexData, ConstituentsResponse, MetaResponse } from './types';
+import { fetchStatus, fetchIndexData, fetchConstituents, fetchMeta, fetchBenchmarks } from './api';
+import { TerminalStatus, IndexData, ConstituentsResponse, MetaResponse, BenchmarkItem } from './types';
 import { TopBar } from './components/TopBar';
 import { Footer } from './components/Footer';
 import { OverviewTab } from './screens/OverviewTab';
 import { StocksTab } from './screens/StocksTab';
 import { RatiosTab } from './screens/RatiosTab';
+import { ValidationTab } from './screens/ValidationTab';
 import { HowItWorksTab } from './screens/HowItWorksTab';
 import { SettingsModal } from './components/SettingsModal';
 
-type TabType = 'OVERVIEW' | 'STOCKS' | 'RATIOS' | 'HOW IT WORKS';
+type TabType = 'OVERVIEW' | 'STOCKS' | 'RATIOS' | 'VALIDATION' | 'HOW IT WORKS';
 
 export const App: React.FC = () => {
   const getInitialTab = (): TabType => {
     const h = window.location.hash.replace('#', '').toUpperCase();
     if (h === 'STOCKS') return 'STOCKS';
     if (h === 'RATIOS') return 'RATIOS';
+    if (h === 'VALIDATION') return 'VALIDATION';
     if (h === 'HOW-IT-WORKS' || h === 'HOWITWORKS') return 'HOW IT WORKS';
     return 'OVERVIEW';
+  };
+
+  const getInitialBm = (): string => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('bm') || 'NIFTY500';
   };
 
   const [selectedIndex, setSelectedIndex] = useState<'aggressive' | 'volatile'>('aggressive');
   const [volatileMode, setVolatileMode] = useState<'high' | 'low'>('high');
   const [activeTab, setActiveTab] = useState<TabType>(getInitialTab);
+  const [displayBenchmark, setDisplayBenchmark] = useState<string>(getInitialBm);
+  const [benchmarksList, setBenchmarksList] = useState<BenchmarkItem[]>([]);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(() => {
     const h = window.location.hash.toLowerCase();
     return h === '#settings' || h === '#sensitivity' || h === '#diff';
@@ -35,6 +44,24 @@ export const App: React.FC = () => {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Load benchmark catalog on mount
+  useEffect(() => {
+    fetchBenchmarks()
+      .then((res) => {
+        if (res && res.benchmarks) {
+          setBenchmarksList(res.benchmarks);
+        }
+      })
+      .catch((err) => console.warn('Failed to load benchmarks list:', err));
+  }, []);
+
+  const handleSelectBenchmark = (bmKey: string) => {
+    setDisplayBenchmark(bmKey);
+    const url = new URL(window.location.href);
+    url.searchParams.set('bm', bmKey);
+    window.history.replaceState(null, '', url.toString());
+  };
 
   useEffect(() => {
     const handleHash = () => {
@@ -56,9 +83,9 @@ export const App: React.FC = () => {
     const effectiveMode = selectedIndex === 'volatile' ? volatileMode : 'high';
 
     Promise.all([
-      fetchStatus(),
+      fetchStatus(displayBenchmark),
       fetchMeta(),
-      fetchIndexData(selectedIndex, effectiveMode),
+      fetchIndexData(selectedIndex, effectiveMode, displayBenchmark),
       fetchConstituents(selectedIndex, effectiveMode),
     ])
       .then(([statusRes, metaRes, idxRes, constRes]) => {
@@ -74,11 +101,14 @@ export const App: React.FC = () => {
       .finally(() => {
         setLoading(false);
       });
-  }, [selectedIndex, volatileMode]);
+  }, [selectedIndex, volatileMode, displayBenchmark]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const activeBm = benchmarksList.find((b) => b.key === displayBenchmark);
+  const benchmarkName = activeBm ? activeBm.name : (status?.benchmark_name || 'Nifty 500');
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#0B0B0B] text-[#EDEDED] font-mono overflow-hidden select-none">
@@ -90,12 +120,16 @@ export const App: React.FC = () => {
         onSelectIndex={(idx) => setSelectedIndex(idx)}
         onSelectVolatileMode={(mode) => setVolatileMode(mode)}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        activeTab={activeTab}
+        displayBenchmark={displayBenchmark}
+        benchmarksList={benchmarksList}
+        onSelectBenchmark={handleSelectBenchmark}
       />
 
-      {/* 2. FOUR TABS NAVIGATION */}
+      {/* 2. FIVE TABS NAVIGATION */}
       <div className="h-[38px] bg-[#0E0E0E] border-b border-[#2A2A2A] px-4 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-1 h-full">
-          {(['OVERVIEW', 'STOCKS', 'RATIOS', 'HOW IT WORKS'] as const).map((tab) => (
+          {(['OVERVIEW', 'STOCKS', 'RATIOS', 'VALIDATION', 'HOW IT WORKS'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => {
@@ -140,6 +174,8 @@ export const App: React.FC = () => {
             data={indexData}
             loading={loading}
             error={error}
+            benchmarkName={benchmarkName}
+            displayBenchmark={displayBenchmark}
           />
         )}
 
@@ -156,6 +192,16 @@ export const App: React.FC = () => {
           <RatiosTab
             indexData={indexData}
             loading={loading}
+            benchmarkName={benchmarkName}
+          />
+        )}
+
+        {activeTab === 'VALIDATION' && (
+          <ValidationTab
+            indexType={selectedIndex}
+            mode={selectedIndex === 'volatile' ? volatileMode : 'high'}
+            displayBenchmark={displayBenchmark}
+            benchmarkName={benchmarkName}
           />
         )}
 
@@ -165,7 +211,7 @@ export const App: React.FC = () => {
       </main>
 
       {/* 4. SLIM FOOTER */}
-      <Footer status={status} meta={meta} />
+      <Footer status={status} meta={meta} onRefreshData={loadData} />
 
       {/* 5. QUANT SETTINGS MODAL */}
       <SettingsModal

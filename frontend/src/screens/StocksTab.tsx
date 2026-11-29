@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { ConstituentItem } from '../types';
 import { StockDrawer } from './StockDrawer';
 import { Sparkline } from '../components/Sparkline';
-import { LearnMoreLink } from '../ratios';
+import { screenerUrl } from '../screener_overrides';
 
 interface StocksTabProps {
   constituents: ConstituentItem[];
@@ -22,14 +22,15 @@ type SortField =
   | 'composite_score'
   | 'tier'
   | 'beta'
-  | 'adx'
-  | 'rsi'
   | 'atr_pct'
   | 'vol_252d'
   | 'dist_52w_high'
   | 'roe'
+  | 'roce'
+  | 'debt_to_equity'
   | 'pe'
-  | 'debt_to_equity';
+  | 'sales_growth'
+  | 'eps_growth';
 
 export const StocksTab: React.FC<StocksTabProps> = ({
   constituents,
@@ -99,14 +100,15 @@ export const StocksTab: React.FC<StocksTabProps> = ({
       '12M Return (%)',
       'Factor Score',
       'Beta',
-      'ADX',
-      'RSI',
-      'ROE (%)',
-      'P/E',
-      'D/E',
-      'ATR (%)',
       'Volatility (%)',
+      'ATR (%)',
       '52W High Distance (%)',
+      'ROE (%)',
+      'ROCE (%)',
+      'D/E',
+      'P/E',
+      'Sales CAGR (%)',
+      'EPS CAGR (%)',
       'Why Here',
     ];
 
@@ -122,14 +124,15 @@ export const StocksTab: React.FC<StocksTabProps> = ({
       c.chg_12m.toFixed(2),
       c.composite_score.toFixed(2),
       c.beta.toFixed(2),
-      c.adx.toFixed(1),
-      c.rsi.toFixed(1),
-      c.roe?.toFixed(1) ?? 'N/A',
-      c.pe?.toFixed(1) ?? 'N/A',
-      c.debt_to_equity?.toFixed(2) ?? 'N/A',
-      c.atr_pct.toFixed(2),
       c.vol_252d.toFixed(1),
+      c.atr_pct.toFixed(2),
       c.dist_52w_high.toFixed(1),
+      c.roe?.toFixed(1) ?? 'N/A',
+      c.roce?.toFixed(1) ?? 'N/A',
+      c.debt_to_equity?.toFixed(2) ?? 'N/A',
+      c.pe?.toFixed(1) ?? 'N/A',
+      c.sales_growth?.toFixed(1) ?? 'N/A',
+      c.eps_growth?.toFixed(1) ?? 'N/A',
       `"${c.why_here.replace(/"/g, '""')}"`,
     ]);
 
@@ -152,7 +155,7 @@ export const StocksTab: React.FC<StocksTabProps> = ({
           <span className="px-1.5 py-0.5 text-[10px] font-bold bg-[#00D26A]/20 text-[#00D26A] border border-[#00D26A]/40 uppercase tracking-wider rounded-[2px] tabular-nums font-mono">
             {constituents[0]?.rebalance_label || 'Current'}
           </span>
-          <span className="font-semibold text-[#FF9F1A]">100 stocks</span>
+          <span className="font-semibold text-[#FF9F1A]">50 stocks</span>
           {constituents[0]?.as_of_date_formatted && (
             <>
               <span className="text-[#8A8A8A]">&bull;</span>
@@ -166,9 +169,9 @@ export const StocksTab: React.FC<StocksTabProps> = ({
           <span className="text-[#8A8A8A]">&bull;</span>
           <span className="text-[#FF9F1A] font-medium">Tier 2: {t2Count}</span>
           <span className="text-[#8A8A8A]">&bull;</span>
-          <span className="text-[#EDEDED]">Equal weight 1.00% each</span>
+          <span className="text-[#EDEDED]">Equal weight 2.00% each</span>
           <span className="text-[#8A8A8A]">&bull;</span>
-          <span className="text-[#8A8A8A]">Max sector cap: 25 stocks</span>
+          <span className="text-[#8A8A8A]">Max sector cap: 12 stocks</span>
         </div>
 
         {/* TOP RIGHT: DOWNLOAD CSV */}
@@ -229,6 +232,9 @@ export const StocksTab: React.FC<StocksTabProps> = ({
         >
           {showMoreCols ? 'Hide extra columns' : 'Show more columns (+ Fundamentals)'}
         </button>
+        <span className="text-[10px] text-[#8A8A8A] italic hidden md:inline ml-2">
+          Fundamentals: Current snapshot, not point-in-time • Source: Screener.in / Annual reports (2026-11-27). Missing values marked N/A.
+        </span>
       </div>
 
       {/* TABLE CONTAINER */}
@@ -296,9 +302,6 @@ export const StocksTab: React.FC<StocksTabProps> = ({
                 >
                   Tier {sortField === 'tier' ? (sortAsc ? '▲' : '▼') : ''}
                 </th>
-                <th className="py-2.5 px-3 text-center w-28 whitespace-nowrap">
-                  Strategy Guide
-                </th>
 
                 {/* MORE COLUMNS */}
                 {showMoreCols && (
@@ -310,34 +313,10 @@ export const StocksTab: React.FC<StocksTabProps> = ({
                       Beta {sortField === 'beta' ? (sortAsc ? '▲' : '▼') : ''}
                     </th>
                     <th
-                      onClick={() => handleSort('adx')}
+                      onClick={() => handleSort('vol_252d')}
                       className="py-2.5 px-3 cursor-pointer hover:text-[#FF9F1A] text-right"
                     >
-                      ADX {sortField === 'adx' ? (sortAsc ? '▲' : '▼') : ''}
-                    </th>
-                    <th
-                      onClick={() => handleSort('rsi')}
-                      className="py-2.5 px-3 cursor-pointer hover:text-[#FF9F1A] text-right"
-                    >
-                      RSI {sortField === 'rsi' ? (sortAsc ? '▲' : '▼') : ''}
-                    </th>
-                    <th
-                      onClick={() => handleSort('roe')}
-                      className="py-2.5 px-3 cursor-pointer hover:text-[#FF9F1A] text-right"
-                    >
-                      ROE % {sortField === 'roe' ? (sortAsc ? '▲' : '▼') : ''}
-                    </th>
-                    <th
-                      onClick={() => handleSort('pe')}
-                      className="py-2.5 px-3 cursor-pointer hover:text-[#FF9F1A] text-right"
-                    >
-                      P/E {sortField === 'pe' ? (sortAsc ? '▲' : '▼') : ''}
-                    </th>
-                    <th
-                      onClick={() => handleSort('debt_to_equity')}
-                      className="py-2.5 px-3 cursor-pointer hover:text-[#FF9F1A] text-right"
-                    >
-                      D/E {sortField === 'debt_to_equity' ? (sortAsc ? '▲' : '▼') : ''}
+                      Vol % {sortField === 'vol_252d' ? (sortAsc ? '▲' : '▼') : ''}
                     </th>
                     <th
                       onClick={() => handleSort('atr_pct')}
@@ -346,16 +325,46 @@ export const StocksTab: React.FC<StocksTabProps> = ({
                       ATR % {sortField === 'atr_pct' ? (sortAsc ? '▲' : '▼') : ''}
                     </th>
                     <th
-                      onClick={() => handleSort('vol_252d')}
-                      className="py-2.5 px-3 cursor-pointer hover:text-[#FF9F1A] text-right"
-                    >
-                      Vol % {sortField === 'vol_252d' ? (sortAsc ? '▲' : '▼') : ''}
-                    </th>
-                    <th
                       onClick={() => handleSort('dist_52w_high')}
                       className="py-2.5 px-3 cursor-pointer hover:text-[#FF9F1A] text-right"
                     >
                       52W-H Dist {sortField === 'dist_52w_high' ? (sortAsc ? '▲' : '▼') : ''}
+                    </th>
+                    <th
+                      onClick={() => handleSort('roe')}
+                      className="py-2.5 px-3 cursor-pointer hover:text-[#FF9F1A] text-right"
+                    >
+                      ROE % {sortField === 'roe' ? (sortAsc ? '▲' : '▼') : ''}
+                    </th>
+                    <th
+                      onClick={() => handleSort('roce')}
+                      className="py-2.5 px-3 cursor-pointer hover:text-[#FF9F1A] text-right"
+                    >
+                      ROCE % {sortField === 'roce' ? (sortAsc ? '▲' : '▼') : ''}
+                    </th>
+                    <th
+                      onClick={() => handleSort('debt_to_equity')}
+                      className="py-2.5 px-3 cursor-pointer hover:text-[#FF9F1A] text-right"
+                    >
+                      D/E {sortField === 'debt_to_equity' ? (sortAsc ? '▲' : '▼') : ''}
+                    </th>
+                    <th
+                      onClick={() => handleSort('pe')}
+                      className="py-2.5 px-3 cursor-pointer hover:text-[#FF9F1A] text-right"
+                    >
+                      P/E {sortField === 'pe' ? (sortAsc ? '▲' : '▼') : ''}
+                    </th>
+                    <th
+                      onClick={() => handleSort('sales_growth')}
+                      className="py-2.5 px-3 cursor-pointer hover:text-[#FF9F1A] text-right"
+                    >
+                      Sales CAGR {sortField === 'sales_growth' ? (sortAsc ? '▲' : '▼') : ''}
+                    </th>
+                    <th
+                      onClick={() => handleSort('eps_growth')}
+                      className="py-2.5 px-3 cursor-pointer hover:text-[#FF9F1A] text-right"
+                    >
+                      EPS CAGR {sortField === 'eps_growth' ? (sortAsc ? '▲' : '▼') : ''}
                     </th>
                   </>
                 )}
@@ -376,8 +385,21 @@ export const StocksTab: React.FC<StocksTabProps> = ({
                     <td className="py-1 px-3 text-[#8A8A8A] text-left">{stock.rank}</td>
                     <td className="py-1 px-3">
                       <div className="font-medium text-[#EDEDED] flex items-center gap-1.5">
-                        <span className="truncate max-w-[150px]">{stock.name}</span>
-                        <span className="text-[11px] text-[#8A8A8A]">{stock.ticker}</span>
+                        <a
+                          href={screenerUrl(stock.ticker)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex items-center gap-1.5 group text-[#EDEDED] hover:text-[#FF9F1A] transition-colors"
+                          title={`Open ${stock.name} (${stock.ticker}) on Screener.in ↗`}
+                        >
+                          <span className="truncate max-w-[150px] group-hover:underline">
+                            {stock.name}
+                          </span>
+                          <span className="text-[11px] text-[#FF9F1A] font-mono group-hover:underline">
+                            {stock.ticker} ↗
+                          </span>
+                        </a>
                       </div>
                     </td>
                     <td className="py-1 px-3 text-[#8A8A8A] text-[11px] truncate max-w-[120px]">
@@ -420,9 +442,6 @@ export const StocksTab: React.FC<StocksTabProps> = ({
                         {stock.tier}
                       </span>
                     </td>
-                    <td className="py-1 px-3 text-center whitespace-nowrap">
-                      <LearnMoreLink ratioId="stock_selection" ratioName="Stock Selection" className="text-[10px]" />
-                    </td>
 
                     {/* MORE COLUMNS VALUES */}
                     {showMoreCols && (
@@ -431,25 +450,10 @@ export const StocksTab: React.FC<StocksTabProps> = ({
                           {stock.beta.toFixed(2)}
                         </td>
                         <td className="py-1 px-3 text-right text-[#EDEDED]">
-                          {stock.adx.toFixed(1)}
-                        </td>
-                        <td className="py-1 px-3 text-right text-[#EDEDED]">
-                          {stock.rsi.toFixed(1)}
-                        </td>
-                        <td className="py-1 px-3 text-right text-[#EDEDED]">
-                          {stock.roe !== undefined ? `${stock.roe.toFixed(1)}%` : '--'}
-                        </td>
-                        <td className="py-1 px-3 text-right text-[#EDEDED]">
-                          {stock.pe !== undefined ? stock.pe.toFixed(1) : '--'}
-                        </td>
-                        <td className="py-1 px-3 text-right text-[#EDEDED]">
-                          {stock.debt_to_equity !== undefined ? stock.debt_to_equity.toFixed(2) : '--'}
+                          {stock.vol_252d.toFixed(1)}%
                         </td>
                         <td className="py-1 px-3 text-right text-[#EDEDED]">
                           {stock.atr_pct.toFixed(2)}%
-                        </td>
-                        <td className="py-1 px-3 text-right text-[#EDEDED]">
-                          {stock.vol_252d.toFixed(1)}%
                         </td>
                         <td
                           className={`py-1 px-3 text-right ${
@@ -457,6 +461,24 @@ export const StocksTab: React.FC<StocksTabProps> = ({
                           }`}
                         >
                           {stock.dist_52w_high.toFixed(1)}%
+                        </td>
+                        <td className="py-1 px-3 text-right text-[#EDEDED]">
+                          {stock.roe !== undefined ? `${stock.roe.toFixed(1)}%` : '--'}
+                        </td>
+                        <td className="py-1 px-3 text-right text-[#EDEDED]">
+                          {stock.roce !== undefined ? `${stock.roce.toFixed(1)}%` : '--'}
+                        </td>
+                        <td className="py-1 px-3 text-right text-[#EDEDED]">
+                          {stock.debt_to_equity !== undefined ? stock.debt_to_equity.toFixed(2) : '--'}
+                        </td>
+                        <td className="py-1 px-3 text-right text-[#EDEDED]">
+                          {stock.pe !== undefined ? stock.pe.toFixed(1) : '--'}
+                        </td>
+                        <td className="py-1 px-3 text-right text-[#EDEDED]">
+                          {stock.sales_growth !== undefined ? `${stock.sales_growth.toFixed(1)}%` : '--'}
+                        </td>
+                        <td className="py-1 px-3 text-right text-[#EDEDED]">
+                          {stock.eps_growth !== undefined ? `${stock.eps_growth.toFixed(1)}%` : '--'}
                         </td>
                       </>
                     )}

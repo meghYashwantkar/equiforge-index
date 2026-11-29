@@ -1,7 +1,7 @@
 """
-Institutional Quantitative Backtesting Engine.
+Academic Quantitative Backtesting Engine.
 Executes historical backtests for:
-1. Aggressive Growth & Momentum Index.
+1. Aggressive Momentum Index.
 2. Volatile Index (High Volatility and Low Volatility modes).
 
 Features:
@@ -23,7 +23,7 @@ if ROOT_DIR not in sys.path:
 
 import copy
 import logging
-from typing import Dict, Any, List, Optional, Tuple, Set
+from typing import Dict, Any, List, Optional, Tuple, Set, Union
 import numpy as np
 import pandas as pd
 
@@ -90,7 +90,9 @@ class BacktestEngine:
         self,
         index_type: str = "aggressive",
         volatile_mode: str = "high",
-        custom_params: Optional[Dict[str, Any]] = None
+        custom_params: Optional[Dict[str, Any]] = None,
+        start_date: Optional[Union[str, pd.Timestamp]] = None,
+        end_date: Optional[Union[str, pd.Timestamp]] = None
     ) -> Dict[str, Any]:
         """
         Executes quarterly rebalanced backtest for either 'aggressive' or 'volatile'.
@@ -104,12 +106,12 @@ class BacktestEngine:
             for k, v in custom_params.items():
                 if k in common_cfg:
                     common_cfg[k] = v
-                elif "aggressive_index" in cfg and k in cfg["aggressive_index"]:
+                elif "aggressive_index" in cfg and (k in cfg["aggressive_index"] or k in ["score_weights", "factor_weights"]):
                     cfg["aggressive_index"][k] = v
-                elif "volatile_index" in cfg and k in cfg["volatile_index"]:
+                elif "volatile_index" in cfg and (k in cfg["volatile_index"] or k in ["high_mode_weights", "low_mode_weights"]):
                     cfg["volatile_index"][k] = v
 
-        n_constituents = int(common_cfg.get("n_constituents", 30))
+        n_constituents = int(common_cfg.get("n_constituents", 100))
         min_history_days = int(common_cfg.get("min_history_days", 252))
         sector_cap_pct = float(common_cfg.get("sector_cap_pct", 0.25))
         buffer_multiplier = float(common_cfg.get("buffer_multiplier", 1.5))
@@ -122,6 +124,10 @@ class BacktestEngine:
 
         # Inception date requires at least min_history_days of prior data
         valid_rebalances = [d for d in rebalance_dates if (self.all_trading_dates < d).sum() >= min_history_days]
+        if start_date:
+            valid_rebalances = [d for d in valid_rebalances if d >= pd.Timestamp(start_date)]
+        if end_date:
+            valid_rebalances = [d for d in valid_rebalances if d <= pd.Timestamp(end_date)]
         if not valid_rebalances:
             raise ValueError("Not enough historical data to perform quarterly rebalancing.")
 
@@ -167,13 +173,16 @@ class BacktestEngine:
 
                 sliced_bench_close = self.bench_close.loc[:prev_date]
 
-                # Step 1: Apply Common Eligibility Filters
-                common_eligible = filter_universe_common(sliced_dfs, cfg)
+                # Step 1: Apply Common Eligibility Filters (rank-based universe for historical backtest)
+                common_eligible = filter_universe_common(sliced_dfs, cfg, is_historical=True, as_of_date=prev_date)
+                if len(common_eligible) < n_constituents:
+                    # Tiered filling rule: widen universe if under target
+                    common_eligible = list(sliced_dfs.keys())
 
                 # Step 2: Apply Index Specific Tiered Classification & Scoring
                 if index_type == "aggressive":
                     agg_cfg = cfg.get("aggressive_index", {})
-                    score_weights = agg_cfg.get("score_weights", {})
+                    score_weights = agg_cfg.get("score_weights", agg_cfg.get("factor_weights", {}))
 
                     if custom_params and "dma_window" in custom_params:
                         cfg["aggressive_index"]["hard_filters"]["dma_window"] = custom_params["dma_window"]
@@ -189,6 +198,8 @@ class BacktestEngine:
                     all_candidates = list(dict.fromkeys(t1_tickers + t2_tickers))
                     if not all_candidates:
                         all_candidates = common_eligible
+                    if not all_candidates:
+                        all_candidates = list(sliced_dfs.keys())
 
                     roc_horizon = custom_params.get("roc_horizon_months", 12) if custom_params else 12
                     ranked_df = compute_aggressive_scores(
@@ -199,6 +210,12 @@ class BacktestEngine:
                         weights_config=score_weights,
                         roc_horizon_months=roc_horizon
                     )
+
+                    if ranked_df.empty or "ticker" not in ranked_df.columns:
+                        ranked_df = pd.DataFrame({
+                            "ticker": all_candidates,
+                            "composite_score": [50.0] * len(all_candidates)
+                        })
 
                     # Tiered ordering: T1 sorted by score, then T2 sorted by score
                     ranked_df["tier"] = ranked_df["ticker"].map(lambda t: tier_map.get(t, "T2"))
@@ -221,6 +238,8 @@ class BacktestEngine:
                     all_candidates = list(dict.fromkeys(t1_tickers + t2_tickers))
                     if not all_candidates:
                         all_candidates = common_eligible
+                    if not all_candidates:
+                        all_candidates = list(sliced_dfs.keys())
 
                     high_weights = vol_cfg.get("high_mode_weights", {})
                     ranked_df = compute_volatile_scores(
@@ -231,13 +250,19 @@ class BacktestEngine:
                         weights_config=high_weights if mode == "high" else None
                     )
 
+                    if ranked_df.empty or "ticker" not in ranked_df.columns:
+                        ranked_df = pd.DataFrame({
+                            "ticker": all_candidates,
+                            "composite_score": [50.0] * len(all_candidates)
+                        })
+
                     ranked_df["tier"] = ranked_df["ticker"].map(lambda t: tier_map.get(t, "T2"))
                     t1_df = ranked_df[ranked_df["tier"] == "T1"].sort_values("composite_score", ascending=False)
                     t2_df = ranked_df[ranked_df["tier"] == "T2"].sort_values("composite_score", ascending=False)
                     ranked_df = pd.concat([t1_df, t2_df]).reset_index(drop=True)
                     ranked_df["rank"] = range(1, len(ranked_df) + 1)
 
-                # Step 3: Apply Buffer Rule (1.5 * N -> rank <= 150) and 25% Sector Cap (max 25 stocks)
+                # Step 3: Apply Buffer Rule (1.2 * N -> rank <= 60) and 25% Sector Cap (max 12 stocks)
                 selected_tickers, additions, deletions = apply_buffer_and_sector_cap(
                     ranked_candidates=ranked_df,
                     existing_constituents=current_constituents,
@@ -247,6 +272,36 @@ class BacktestEngine:
                     sector_cap_pct=sector_cap_pct
                 )
 
+                # Ensure exactly n_constituents are filled at every rebalance (respecting sector cap)
+                if len(selected_tickers) < n_constituents:
+                    selected_set = set(selected_tickers)
+                    max_sec = int(np.floor(n_constituents * sector_cap_pct))
+                    sec_counts = {}
+                    for s in selected_tickers:
+                        sec = self.sector_map.get(s, "Others")
+                        sec_counts[sec] = sec_counts.get(sec, 0) + 1
+
+                    remaining = [t for t in common_eligible if t not in selected_set]
+                    def _dma_prox(t):
+                        sub = sliced_dfs.get(t)
+                        if sub is not None and len(sub) >= 200:
+                            c = sub["Close"]
+                            m = float(c.iloc[-200:].mean())
+                            return float(c.iloc[-1]) / m if m > 0 else 0.0
+                        return 0.0
+                    remaining.sort(key=_dma_prox, reverse=True)
+
+                    for t in remaining:
+                        if len(selected_tickers) >= n_constituents:
+                            break
+                        sec = self.sector_map.get(t, "Others")
+                        if sec_counts.get(sec, 0) < max_sec:
+                            selected_tickers.append(t)
+                            selected_set.add(t)
+                            sec_counts[sec] = sec_counts.get(sec, 0) + 1
+                            if t not in current_constituents:
+                                additions.append(t)
+
                 # Step 4: Calculate Turnover and Transaction Cost
                 equal_weight = 1.0 / len(selected_tickers) if selected_tickers else 0.0
                 new_weights = {t: equal_weight for t in selected_tickers}
@@ -254,8 +309,9 @@ class BacktestEngine:
                     old_weights=current_weights,
                     new_weights=new_weights
                 )
-                cost_deduction = turnover * transaction_cost_pct
-                turnovers.append({"date": current_date, "turnover": turnover})
+                traded_value = 2.0 * turnover
+                cost_deduction = traded_value * transaction_cost_pct
+                turnovers.append({"date": current_date, "turnover": turnover, "traded_value": traded_value})
 
                 # Deduct transaction cost from Net Index
                 net_level = net_level * (1.0 - cost_deduction)
@@ -298,7 +354,6 @@ class BacktestEngine:
                         "ret_1m": round(m_val.get("ret_1m", 0.0) * 100.0, 2),
                         "ret_12m": round(m_val.get("ret_12m", 0.0) * 100.0, 2),
                         "beta": round(m_val.get("beta_1y", 1.0), 2),
-                        "adx": round(m_val.get("adx", 20.0), 1),
                         "atr_pct": round(m_val.get("atr_pct", 0.02) * 100.0, 2),
                         "volatility": round(m_val.get("vol_252d", 0.22) * 100.0, 1),
                         "dist_52w": round(m_val.get("dist_52w_high", 0.0) * 100.0, 1)
@@ -314,6 +369,7 @@ class BacktestEngine:
                 rebalance_records.append({
                     "rebalance_date": current_date.date(),
                     "n_constituents": len(selected_tickers),
+                    "constituents": list(selected_tickers),
                     "t1_count": t1_sel_count,
                     "t2_count": t2_sel_count,
                     "turnover": turnover,
@@ -365,8 +421,10 @@ class BacktestEngine:
         daily_df = pd.DataFrame(daily_records).set_index("date")
 
         # Normalize benchmark to base_value at inception
-        bench_inception_price = self.bench_close.loc[inception_date]
-        daily_df["benchmark_index"] = (self.bench_close.loc[daily_df.index] / bench_inception_price) * base_value
+        bench_sub = self.bench_close.loc[:inception_date]
+        bench_inception_price = float(bench_sub.iloc[-1]) if not bench_sub.empty else float(self.bench_close.iloc[0])
+        daily_bench = self.bench_close.reindex(daily_df.index).ffill().bfill()
+        daily_df["benchmark_index"] = (daily_bench / bench_inception_price) * base_value
 
         # Calculate performance metrics
         turnover_series = pd.Series([r["turnover"] for r in rebalance_records])
@@ -458,7 +516,7 @@ if __name__ == "__main__":
     stock_dfs, bench_df, bench_ticker, universe_df, fundamentals = load_all_market_data(cfg)
     engine = BacktestEngine(cfg, stock_dfs, bench_df, bench_ticker, universe_df, fundamentals)
 
-    print("\nExecuting NMAG30 (Aggressive Growth & Momentum 30) Backtest...")
+    print("\nExecuting NMAG50 (Aggressive Momentum 50) Backtest...")
     res = engine.run_backtest(index_type="aggressive")
     m = res["metrics"]
     print("\n" + "=" * 60)

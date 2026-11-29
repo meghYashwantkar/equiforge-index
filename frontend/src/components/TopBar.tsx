@@ -1,5 +1,5 @@
 import React from 'react';
-import { TerminalStatus } from '../types';
+import { TerminalStatus, BenchmarkItem } from '../types';
 
 interface TopBarProps {
   status: TerminalStatus | null;
@@ -8,6 +8,10 @@ interface TopBarProps {
   onSelectIndex: (idx: 'aggressive' | 'volatile') => void;
   onSelectVolatileMode: (mode: 'high' | 'low') => void;
   onOpenSettings: () => void;
+  activeTab?: string;
+  displayBenchmark?: string;
+  benchmarksList?: BenchmarkItem[];
+  onSelectBenchmark?: (bmKey: string) => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -17,12 +21,23 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSelectIndex,
   onSelectVolatileMode,
   onOpenSettings,
+  activeTab = 'OVERVIEW',
+  displayBenchmark = 'NIFTY500',
+  benchmarksList = [],
+  onSelectBenchmark,
 }) => {
   const appName = status?.app_name || 'Equiforge';
   const cfgHash = status?.config_hash || '74001d4f';
-  const benchPrice = status ? status.benchmark_price.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '61,140.28';
-  const benchChg = status ? status.benchmark_change_pct : -2.16;
+
+  const activeBm = benchmarksList.find((b) => b.key === displayBenchmark);
+  const benchName = activeBm ? activeBm.name : (status?.benchmark_name || 'Nifty 500 Benchmark');
+  const benchPrice = activeBm
+    ? activeBm.price.toLocaleString('en-IN', { maximumFractionDigits: 2 })
+    : (status ? status.benchmark_price.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '24,150.00');
+  const benchChg = activeBm ? activeBm.change_pct : (status ? status.benchmark_change_pct : 0.0);
   const isBenchPos = benchChg >= 0;
+
+  const showBenchmarkSelector = ['OVERVIEW', 'RATIOS', 'VALIDATION'].includes(activeTab);
 
   return (
     <header className="h-[52px] bg-[#121212] border-b border-[#2A2A2A] px-4 flex items-center justify-between select-none font-mono">
@@ -31,7 +46,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="text-[17px] font-bold tracking-tight text-[#FF9F1A] flex items-center gap-2">
           <span>{appName}</span>
           <span className="text-[10px] text-[#8A8A8A] border border-[#2A2A2A] px-1.5 py-0.5 rounded-[2px] tracking-normal font-medium bg-[#181818]">
-            IMG100
+            MIDCAP 50
           </span>
         </div>
 
@@ -49,7 +64,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
       </div>
 
-      {/* CENTER: BIG TOGGLE BUTTONS + HIGH/LOW SWITCH */}
+      {/* CENTER: BIG TOGGLE BUTTONS + HIGH/LOW SWITCH + BENCHMARK SELECTOR */}
       <div className="flex items-center gap-2">
         <div className="inline-flex bg-[#0B0B0B] border border-[#2A2A2A] p-0.5 rounded-[2px]">
           <button
@@ -60,7 +75,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 : 'text-[#8A8A8A] hover:text-[#EDEDED]'
             }`}
           >
-            Aggressive Growth
+            Aggressive Momentum
           </button>
           <button
             onClick={() => onSelectIndex('volatile')}
@@ -99,16 +114,35 @@ export const TopBar: React.FC<TopBarProps> = ({
             </button>
           </div>
         )}
+
+        {/* BENCHMARK DROPDOWN (visible on OVERVIEW, RATIOS, VALIDATION) */}
+        {showBenchmarkSelector && onSelectBenchmark && benchmarksList.length > 0 && (
+          <div className="flex items-center gap-1.5 ml-2 pl-2 border-l border-[#2A2A2A]">
+            <span className="text-[10px] text-[#8A8A8A] uppercase font-bold tracking-wider">BM:</span>
+            <select
+              value={displayBenchmark}
+              onChange={(e) => onSelectBenchmark(e.target.value)}
+              className="bg-[#141414] border border-[#333333] text-[#FF9F1A] text-[11px] font-bold px-2 py-1 rounded-[2px] focus:border-[#FF9F1A] focus:outline-none cursor-pointer hover:border-[#444444] transition-colors"
+              title="Display Benchmark for comparison and metrics (does not alter index constituents)"
+            >
+              {benchmarksList.map((bm) => (
+                <option key={bm.key} value={bm.key} className="bg-[#141414] text-[#EDEDED]">
+                  {bm.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* RIGHT: BENCHMARK LEVEL & % CHANGE */}
       <div className="flex items-center gap-3 text-right">
         <div>
-          <div className="text-[10px] text-[#8A8A8A] leading-tight uppercase">
-            Nifty 500 Benchmark
+          <div className="text-[10px] text-[#8A8A8A] leading-tight uppercase font-medium">
+            {benchName}
           </div>
           <div className="text-[12px] flex items-center justify-end gap-1.5 leading-tight mt-0.5">
-            <span className="text-[#EDEDED]">{benchPrice}</span>
+            <span className="text-[#EDEDED] font-bold">{benchPrice}</span>
             <span className={`font-bold ${isBenchPos ? 'text-[#00D26A]' : 'text-[#FF3B30]'}`}>
               {isBenchPos ? '+' : ''}{benchChg.toFixed(2)}%
             </span>

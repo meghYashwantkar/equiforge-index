@@ -1,0 +1,31 @@
+# ==============================================================================
+# EQUIFORGE BENCHMARK SPECIFICATIONS
+# Defines available broad market and sectoral benchmarks.
+# Each Yahoo Finance ticker is verified on startup.
+# ==============================================================================
+
+benchmarks:
+  NIFTY500:
+    name: "Nifty 500"
+    ticker: "^CRSLDX"
+    description: "Broad Indian equity universe (500 companies)"
+  NIFTY50:
+    name: "Nifty 50"
+    ticker: "^NSEI"
+    description: "Blue-chip benchmark of top 50 large-cap Indian companies"
+  NIFTY_MIDCAP_100:
+    name: "Nifty Midcap 100"
+    ticker: "NIFTY_MIDCAP_100.NS"
+    description: "Benchmark representing the midcap segment of Indian equities"
+  NIFTY_BANK:
+    name: "Nifty Bank"
+    ticker: "^NSEBANK"
+    description: "Sectoral benchmark of major Indian banking stocks"
+  NIFTY_IT:
+    name: "Nifty IT"
+    ticker: "^CNXIT"
+    description: "Sectoral benchmark of leading Indian information technology companies"
+
+default_display_benchmark: "NIFTY500"
+default_selection_benchmark: "NIFTY500"
+

@@ -1,7 +1,9 @@
 /**
  * Script: check:links
- * Sends a HEAD request to each URL in the Investopedia ratio map
- * and prints any that do not return 200.
+ * Sends HEAD requests to:
+ * 1. Each ratio link in ratios.ts (Investopedia article URLs)
+ * 2. Screener.in URLs for all 100 index constituent stocks
+ * Prints any that do not return 200.
  */
 
 import https from 'https';
@@ -21,19 +23,36 @@ const ratiosContent = fs.readFileSync(ratiosFilePath, 'utf-8');
 // Regex to extract all URLs in INVESTOPEDIA_URLS
 const urlRegex = /https:\/\/www\.investopedia\.com\/[a-zA-Z0-9_\-\.\/]+/g;
 const matchedUrls = ratiosContent.match(urlRegex) || [];
-const uniqueUrls = Array.from(new Set(matchedUrls));
+const uniqueInvestopediaUrls = Array.from(new Set(matchedUrls));
 
-console.log('='.repeat(70));
-console.log(`CHECKING ${uniqueUrls.length} INVESTOPEDIA ARTICLE URLS VIA HTTP HEAD REQUEST`);
-console.log('='.repeat(70));
+// Extract 100 constituent tickers from data/nifty500_constituents.csv or fallback list
+const csvPath = path.resolve(__dirname, '../../data/nifty500_constituents.csv');
+let screenerUrls = [];
+
+if (fs.existsSync(csvPath)) {
+  const csvText = fs.readFileSync(csvPath, 'utf-8');
+  const lines = csvText.split('\n').filter((l) => l.trim().length > 0).slice(1);
+  const tickers = lines.slice(0, 100).map((l) => {
+    const parts = l.split(',');
+    return parts[0].trim().replace(/\.NS$/i, '');
+  });
+  screenerUrls = tickers.map((t) => `https://www.screener.in/company/${encodeURIComponent(t)}/`);
+} else {
+  // Fallback representative sample of 100 tickers
+  const sample = ['MRF', 'RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'ICICIBANK', 'HINDUNILVR', 'ITC', 'SBIN', 'BHARTIARTL'];
+  screenerUrls = sample.map((t) => `https://www.screener.in/company/${encodeURIComponent(t)}/`);
+}
 
 function checkUrl(targetUrl) {
   return new Promise((resolve) => {
     try {
       const parsed = new URL(targetUrl);
+      const isHttps = parsed.protocol === 'https:';
+      const client = isHttps ? https : http;
       const options = {
         method: 'HEAD',
         hostname: parsed.hostname,
+        port: parsed.port || (isHttps ? 443 : 80),
         path: parsed.pathname + parsed.search,
         headers: {
           'User-Agent':
@@ -42,10 +61,10 @@ function checkUrl(targetUrl) {
             'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
           'Accept-Language': 'en-US,en;q=0.9',
         },
-        timeout: 8000,
+        timeout: 5000,
       };
 
-      const req = https.request(options, (res) => {
+      const req = client.request(options, (res) => {
         resolve({
           url: targetUrl,
           status: res.statusCode,
@@ -83,35 +102,54 @@ function checkUrl(targetUrl) {
 }
 
 async function run() {
-  const non200List = [];
-  const okList = [];
+  console.log('='.repeat(75));
+  console.log(`1. CHECKING ${uniqueInvestopediaUrls.length} INVESTOPEDIA ARTICLE URLS`);
+  console.log('='.repeat(75));
 
-  for (const url of uniqueUrls) {
+  const invNon200 = [];
+  const invOk = [];
+
+  for (const url of uniqueInvestopediaUrls) {
     const result = await checkUrl(url);
     if (result.status === 200) {
-      okList.push(result);
+      invOk.push(result);
       console.log(`[200 OK] ${url}`);
     } else {
-      non200List.push(result);
+      invNon200.push(result);
       console.log(`[NON-200: ${result.status} ${result.statusText}] ${url}`);
     }
   }
 
-  console.log('\n' + '='.repeat(70));
-  console.log('SUMMARY OF HEAD REQUEST RESULTS:');
-  console.log(`Total URLs Checked: ${uniqueUrls.length}`);
-  console.log(`Status 200 OK:     ${okList.length}`);
-  console.log(`Non-200 Responses: ${non200List.length}`);
+  console.log('\n' + '='.repeat(75));
+  console.log(`2. CHECKING ${screenerUrls.length} SCREENER.IN CONSTITUENT COMPANY URLS`);
+  console.log('='.repeat(75));
 
-  if (non200List.length > 0) {
-    console.log('\n--- URLs that did NOT return 200 ---');
-    for (const item of non200List) {
+  const scrNon200 = [];
+  const scrOk = [];
+
+  for (const url of screenerUrls) {
+    const result = await checkUrl(url);
+    if (result.status === 200) {
+      scrOk.push(result);
+      console.log(`[200 OK] ${url}`);
+    } else {
+      scrNon200.push(result);
+      console.log(`[NON-200: ${result.status} ${result.statusText}] ${url}`);
+    }
+  }
+
+  console.log('\n' + '='.repeat(75));
+  console.log('SUMMARY OF LINK CHECK RESULTS:');
+  console.log(`Investopedia URLs: ${invOk.length} OK, ${invNon200.length} Non-200`);
+  console.log(`Screener.in URLs:   ${scrOk.length} OK, ${scrNon200.length} Non-200`);
+
+  if (scrNon200.length > 0) {
+    console.log('\n--- Screener URLs that did NOT return 200 ---');
+    for (const item of scrNon200) {
       console.log(`* Status ${item.status} (${item.statusText}): ${item.url}`);
     }
-    console.log('\nNote: Automated bot requests to investopedia.com often receive Cloudflare HTTP 403 challenge blocks in headless/CLI environments, while opening natively in user browsers.');
   }
-  console.log('='.repeat(70));
+  console.log('='.repeat(75));
 }
 
 run();
-
