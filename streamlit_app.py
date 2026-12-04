@@ -254,8 +254,6 @@ with st.sidebar:
         dma_window = st.radio("Trend Regime Window", [200, 100], index=0, format_func=lambda x: f"{x}-Day Moving Average")
         roc_horizon = st.radio("Momentum Horizon", [12, 6], index=0, format_func=lambda x: f"{x}-Month Horizon" if x == 6 else "12-1 Month ROC (Standard Quant)")
         enforce_fund = st.checkbox("Enforce Fundamentals (ROE > 12%, Sales/Profit > 0)", value=False)
-        rsi_toggle = st.checkbox("RSI(14) Momentum Band [55, 75]", value=False)
-        vol_toggle = st.checkbox("Volume > 50-DMA Volume", value=False)
         custom_params = {
             "n_constituents": n_constituents,
             "sector_cap_pct": sector_cap_pct,
@@ -265,8 +263,6 @@ with st.sidebar:
             "dma_window": dma_window,
             "roc_horizon_months": roc_horizon,
             "enforce_fundamentals": enforce_fund,
-            "rsi_filter_enabled": rsi_toggle,
-            "volume_gt_50dma": vol_toggle
         }
     else:
         custom_params = {
@@ -752,7 +748,7 @@ with tab6:
     - **Composite Z-Score Weighting**: Price momentum (12-1M ROC), 6M Relative Strength, Trend, and Risk/Beta factors dynamically normalized.
 
     #### 3. NMHI50 / NMLO50 Volatility Model
-    - **High Mode Weights**: 252d Volatility, ATR%, Bollinger Band Width, Beta, and Gap Frequency.
+    - **High Mode Weights**: 252d Volatility (35%), Growth (20%), Quality (20%), Beta (15%), Momentum (10%).
     - **Low Mode**: Reverse ranking plus filters (Close > 200-DMA, 2Y Max Drawdown > -35%, Downside deviation in lowest quartile).
 
     #### 4. Portfolio Construction & Reconstitution Rules
