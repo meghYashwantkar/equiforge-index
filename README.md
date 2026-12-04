@@ -1,6 +1,6 @@
 # Equiforge: rules-based equal-weight momentum index engine for Indian midcaps
 
-**Live demo:** https://<username>.github.io/equiforge/
+**Live demo:** https://meghYashwantkar.github.io/equiforge-index/
 
 ![Equiforge Overview Tab](screenshots/overview.png)
 
