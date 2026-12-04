@@ -78,8 +78,8 @@ def apply_buffer_and_sector_cap(
 ) -> Tuple[List[str], List[str], List[str]]:
     """
     Selects top N constituents applying:
-    1. Buffer Rule: Existing constituents stay if rank <= buffer_multiplier * N (e.g. rank <= 150).
-    2. Sector Cap: Max sector_cap_pct * N (e.g. max 25 stocks).
+    1. Buffer Rule: Existing constituents stay if rank <= buffer_multiplier * N (e.g. rank <= 60).
+    2. Sector Cap: Max sector_cap_pct * N (e.g. max 12 stocks).
     """
     if ranked_candidates.empty:
         return list(existing_constituents)[:n_constituents], [], []

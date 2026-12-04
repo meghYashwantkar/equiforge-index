@@ -5,6 +5,7 @@ import {
   applyConfigChanges,
   fetchSensitivityGrid,
   refreshMarketData,
+  IS_STATIC,
 } from '../api';
 import { ConfigPreviewResponse, SensitivityItem } from '../types';
 
@@ -231,6 +232,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           )}
 
+          {IS_STATIC && (
+            <div className="p-2 bg-[#1B150A] border border-[#FF9F1A]/50 text-[#FF9F1A] text-xs">
+              Demo mode: precomputed parameters (read-only). Rebuild, refresh, and parameter-apply actions require the live Python backend.
+            </div>
+          )}
+
           {/* TAB 1: PARAMETERS */}
           {activeTab === 'params' && config && (
             <div className="space-y-4">
@@ -280,7 +287,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }
                       className="w-full bg-[#181818] border border-[#333333] px-2 py-1 text-[#EDEDED] focus:border-[#FF9F1A]"
                     />
-                    <span className="text-[10px] text-[#8A8A8A]">Existing rank ≤ 150 retained</span>
+                    <span className="text-[10px] text-[#8A8A8A]">
+                      Existing rank ≤ {Math.floor((common.n_constituents || 50) * (common.buffer_multiplier || 1.2))} retained
+                    </span>
                   </div>
                   <div>
                     <label className="block text-[11px] text-[#8A8A8A] mb-1">Market Cap Range (Cr)</label>
@@ -315,19 +324,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <input
                       type="number"
                       step="0.05"
-                      value={aggHard.beta_min ?? 1.1}
+                      value={aggHard.beta_min ?? 1.3}
                       onChange={(e) =>
                         setConfig({
                           ...config,
                           aggressive_index: {
                             ...config.aggressive_index,
-                            hard_filters: { ...aggHard, beta_min: parseFloat(e.target.value) || 1.1 },
+                            hard_filters: { ...aggHard, beta_min: parseFloat(e.target.value) || 1.3 },
                           },
                         })
                       }
                       className="w-full bg-[#181818] border border-[#333333] px-2 py-1 text-[#EDEDED] focus:border-[#FF9F1A]"
                     />
-                    <span className="text-[10px] text-[#8A8A8A]">Current: 1.10</span>
+                    <span className="text-[10px] text-[#8A8A8A]">Current: {Number(aggHard.beta_min ?? 1.3).toFixed(2)}</span>
                   </div>
                   <div>
                     <label className="block text-[11px] text-[#8A8A8A] mb-1">Min Return on Equity (ROE %)</label>
@@ -676,16 +685,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="flex items-center space-x-2">
             <button
               onClick={handleReset}
-              disabled={loading || refreshing}
-              className="px-3 py-1.5 text-xs text-[#8A8A8A] hover:text-[#EDEDED] bg-[#141414] border border-[#2A2A2A]"
+              disabled={loading || refreshing || IS_STATIC}
+              className="px-3 py-1.5 text-xs text-[#8A8A8A] hover:text-[#EDEDED] bg-[#141414] border border-[#2A2A2A] disabled:opacity-40 disabled:cursor-not-allowed"
             >
               [ RESET DEFAULTS ]
             </button>
             <button
               onClick={handleRefreshData}
-              disabled={loading || refreshing}
-              className="px-3 py-1.5 text-xs text-[#FF9F1A] hover:bg-[#FF9F1A]/10 bg-[#141414] border border-[#FF9F1A]/50 flex items-center gap-1.5 font-bold tabular-nums"
-              title="Incrementally download missing days and update data freshness"
+              disabled={loading || refreshing || IS_STATIC}
+              className="px-3 py-1.5 text-xs text-[#FF9F1A] hover:bg-[#FF9F1A]/10 bg-[#141414] border border-[#FF9F1A]/50 flex items-center gap-1.5 font-bold tabular-nums disabled:opacity-40 disabled:cursor-not-allowed"
+              title={IS_STATIC ? 'Disabled in static demo mode' : 'Incrementally download missing days and update data freshness'}
             >
               <span>{refreshing ? '🔄 REFRESHING DATA...' : '🔄 REFRESH DATA'}</span>
             </button>
@@ -694,12 +703,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="flex items-center space-x-2">
             <button
               onClick={handlePreview}
-              disabled={loading || !isWeightsValid}
+              disabled={loading || !isWeightsValid || IS_STATIC}
               className={`px-4 py-1.5 text-xs font-bold border ${
-                !isWeightsValid
+                !isWeightsValid || IS_STATIC
                   ? 'bg-[#181818] text-[#555555] border-[#333333] cursor-not-allowed'
                   : 'bg-[#1F3A5F] text-[#2D9CFF] hover:bg-[#254673] border-[#2D9CFF]'
               }`}
+              title={IS_STATIC ? 'Disabled in static demo mode' : 'Preview entering/exiting constituents'}
             >
               [ PREVIEW CHANGES ]
             </button>
@@ -707,12 +717,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {!showConfirm ? (
               <button
                 onClick={() => setShowConfirm(true)}
-                disabled={loading || !isWeightsValid}
+                disabled={loading || !isWeightsValid || IS_STATIC}
                 className={`px-4 py-1.5 text-xs font-bold ${
-                  !isWeightsValid
+                  !isWeightsValid || IS_STATIC
                     ? 'bg-[#222222] text-[#555555] cursor-not-allowed'
                     : 'bg-[#00D26A] text-black hover:bg-[#00E575]'
                 }`}
+                title={IS_STATIC ? 'Disabled in static demo mode' : 'Apply parameters and rebuild index'}
               >
                 [ APPLY &amp; REBUILD ]
               </button>
@@ -720,8 +731,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="flex items-center space-x-1">
                 <button
                   onClick={handleApply}
-                  disabled={loading}
-                  className="px-3 py-1.5 text-xs font-bold bg-[#FF3B30] text-white animate-pulse"
+                  disabled={loading || IS_STATIC}
+                  className="px-3 py-1.5 text-xs font-bold bg-[#FF3B30] text-white animate-pulse disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   CONFIRM REBUILD?
                 </button>

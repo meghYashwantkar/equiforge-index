@@ -33,7 +33,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const benchName = activeBm ? activeBm.name : (status?.benchmark_name || 'Nifty 500 Benchmark');
   const benchPrice = activeBm
     ? activeBm.price.toLocaleString('en-IN', { maximumFractionDigits: 2 })
-    : (status ? status.benchmark_price.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '24,150.00');
+    : (status ? status.benchmark_price.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '23,949.35');
   const benchChg = activeBm ? activeBm.change_pct : (status ? status.benchmark_change_pct : 0.0);
   const isBenchPos = benchChg >= 0;
 

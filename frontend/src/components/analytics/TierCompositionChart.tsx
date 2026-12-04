@@ -48,7 +48,7 @@ export const TierCompositionChart: React.FC<TierHistoryProps> = ({ data }) => {
       },
       yAxis: {
         type: 'value',
-        max: 100,
+        max: 50,
         axisLine: { show: false },
         axisLabel: { color: '#8A8A8A', fontFamily: 'JetBrains Mono', fontSize: 9 },
         splitLine: { show: true, lineStyle: { color: '#181818' } },

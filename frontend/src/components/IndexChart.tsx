@@ -26,7 +26,7 @@ const DEFAULT_SERIES_COLORS: Record<string, string> = {
 };
 
 const SERIES_LABELS: Record<string, string> = {
-  NMAG100: 'Aggressive 100',
+  NMAG100: 'Aggressive 50',
   NMHI100: 'Volatile High',
   NMLO100: 'Volatile Low',
   NIFTY500: 'Nifty 500',

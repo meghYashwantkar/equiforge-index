@@ -1,8 +1,8 @@
-﻿"""
-Institutional Indian Equity Index Platform & Quantitative Backtesting Terminal.
+"""
+Academic Indian Equity Index Platform & Quantitative Backtesting Terminal.
 Constructs, attribution-analyzes, and backtests two equal-weighted equity indices on NSE:
-1. NMAG30: Nifty Midcap Aggressive Growth & Momentum 30
-2. NMHI30 / NMLO30: Nifty Midcap Volatile 30 (High-Volatility & Low-Volatility Modes)
+1. NMAG50: Nifty Midcap Aggressive Momentum 50
+2. NMHI50 / NMLO50: Nifty Midcap Volatile 50 (High-Volatility & Low-Volatility Modes)
 """
 
 import os
@@ -27,16 +27,16 @@ from src.backtest import BacktestEngine
 from src.metrics import format_metrics_table, calculate_drawdown_series, calculate_rolling_returns
 
 # ------------------------------------------------------------------------------
-# PAGE CONFIGURATION & INSTITUTIONAL THEME
+# PAGE CONFIGURATION & ACADEMIC THEME
 # ------------------------------------------------------------------------------
 st.set_page_config(
-    page_title="NSE Quantitative Index Platform | NMAG30 & NMHI30",
+    page_title="NSE Quantitative Index Platform | NMAG50 & NMHI50",
     page_icon="⚡",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-# Custom Institutional CSS
+# Custom Academic CSS
 st.markdown("""
 <style>
     /* Global Background and Typography */
@@ -202,9 +202,9 @@ with st.sidebar:
     index_choice = st.selectbox(
         "Target Index Methodology",
         [
-            "Nifty Midcap Aggressive Growth & Momentum 30 (NMAG30)",
-            "Nifty Midcap Volatile 30 - High Volatility Mode (NMHI30)",
-            "Nifty Midcap Volatile 30 - Low Volatility Mode (NMLO30)"
+            "Nifty Midcap Aggressive Momentum 50 (NMAG50)",
+            "Nifty Midcap Volatile 50 - High Volatility Mode (NMHI50)",
+            "Nifty Midcap Volatile 50 - Low Volatility Mode (NMLO50)"
         ],
         index=0
     )
@@ -212,36 +212,36 @@ with st.sidebar:
     if "Aggressive" in index_choice:
         index_type = "aggressive"
         volatile_mode = "high"
-        index_label = "Nifty Midcap Aggressive Growth 30"
-        index_ticker = "NMAG30"
+        index_label = "Nifty Midcap Aggressive Momentum 50"
+        index_ticker = "NMAG50"
     elif "High Volatility" in index_choice:
         index_type = "volatile"
         volatile_mode = "high"
-        index_label = "Nifty Midcap High Volatility 30"
-        index_ticker = "NMHI30"
+        index_label = "Nifty Midcap High Volatility 50"
+        index_ticker = "NMHI50"
     else:
         index_type = "volatile"
         volatile_mode = "low"
-        index_label = "Nifty Midcap Low Volatility 30"
-        index_ticker = "NMLO30"
+        index_label = "Nifty Midcap Low Volatility 50"
+        index_ticker = "NMLO50"
 
     st.markdown("---")
     st.markdown("#### 📐 Construction Hyperparameters")
 
     col_s1, col_s2 = st.columns(2)
     with col_s1:
-        n_constituents = st.slider("Constituents (N)", min_value=15, max_value=50, value=30, step=5)
+        n_constituents = st.slider("Constituents (N)", min_value=20, max_value=75, value=50, step=5)
     with col_s2:
         sector_cap_pct = st.slider("Sector Cap", min_value=0.15, max_value=0.40, value=0.25, step=0.05, format="%d%%",
                                    help="Max allowed weight in any single sector. Excess stocks replaced by next ranked non-breaching sector.")
 
     col_s3, col_s4 = st.columns(2)
     with col_s3:
-        buffer_multiplier = st.slider("Buffer Multiplier", min_value=1.0, max_value=2.0, value=1.5, step=0.1,
-                                      help="Existing constituents remain unless rank > Buffer * N (e.g. 1.5 * 30 = 45).")
+        buffer_multiplier = st.slider("Buffer Multiplier", min_value=1.0, max_value=2.0, value=1.2, step=0.1,
+                                      help="Existing constituents remain unless rank > Buffer * N (e.g. 1.2 * 50 = 60).")
     with col_s4:
         tx_cost_bps = st.slider("Turnover Cost (bps)", min_value=0, max_value=50, value=20, step=5,
-                                help="One-way transaction cost per rebalance turnover (default 20 bps = 0.2%).")
+                                help="One-way transaction cost per rebalance on traded value (default 20 bps = 0.20%).")
 
     risk_free_rate_pct = st.slider("Risk-Free Rate (%)", min_value=4.0, max_value=8.5, value=6.5, step=0.25,
                                    help="Annual risk-free benchmark rate for Sharpe and Sortino ratios.")
@@ -305,7 +305,7 @@ st.markdown(f"""
                 <span class="platform-badge">{index_ticker}</span>
             </h1>
             <p class="platform-subtitle">
-                Institutional Systematic Equal-Weighted Index Engine | NSE-Listed Equities | Quarterly Reconstituted
+                Academic Systematic Equal-Weighted Index Engine | NSE-Listed Equities | Quarterly Reconstituted
             </p>
         </div>
         <div style="text-align: right;">
@@ -316,7 +316,7 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 
-# Survivorship Bias Institutional Disclosure
+# Survivorship Bias Academic Disclosure
 st.markdown("""
 <div class="survivorship-banner">
     <span style="font-size: 18px;">⚠️</span>
@@ -747,23 +747,18 @@ with tab6:
     - **Liquidity**: 3-month average daily turnover $\ge$ ₹5 Crore.
     - **Trading History**: $\ge$ 252 trading sessions.
 
-    #### 2. NMAG30 Factor Model
-    - **Hard Filters**: Close > 200-DMA, 50-DMA > 200-DMA (Golden Cross), ADX(14) > 20, Close within 15% of 52-week High, 1Y Beta vs Benchmark > 1.10.
-    - **Composite Z-Score Weighting**:
-      - 12-1 Month ROC (excluding recent month): **40%**
-      - 6-Month Relative Strength vs Nifty 500: **25%**
-      - 3-Year Earnings Growth: **15%**
-      - ADX(14) Trend Strength: **10%**
-      - ATR(14) / Price: **10%**
+    #### 2. NMAG50 Factor Model
+    - **Hard Filters**: Close > 200-DMA, 1Y Beta vs Benchmark > 1.30 (price-factor model while fundamentals are unpopulated).
+    - **Composite Z-Score Weighting**: Price momentum (12-1M ROC), 6M Relative Strength, Trend, and Risk/Beta factors dynamically normalized.
 
-    #### 3. NMHI30 / NMLO30 Volatility Model
-    - **High Mode Weights**: 252d Volatility 35%, ATR% 25%, Bollinger Band Width 15%, Beta 15%, Gap Frequency (>2.5%) 10%.
+    #### 3. NMHI50 / NMLO50 Volatility Model
+    - **High Mode Weights**: 252d Volatility, ATR%, Bollinger Band Width, Beta, and Gap Frequency.
     - **Low Mode**: Reverse ranking plus filters (Close > 200-DMA, 2Y Max Drawdown > -35%, Downside deviation in lowest quartile).
 
     #### 4. Portfolio Construction & Reconstitution Rules
-    - **Equal Weighting**: Target weight $w_i = 1/N$ ($3.33\%$ for $N=30$).
-    - **Buffer Rule**: Existing constituents retained if their rank $\le 1.5 \times N$ (rank $\le 45$).
-    - **Single Sector Concentration Cap**: Max 25% single sector weight. If breached, lowest-ranked constituent in that sector is dropped and replaced with the next highest-scoring candidate from a non-breaching sector.
-    - **Transaction Costs**: 0.20% (20 bps) per one-way turnover deducted from net index levels at each rebalance.
+    - **Equal Weighting**: Target weight $w_i = 1/N$ ($2.00\%$ for $N=50$).
+    - **Buffer Rule**: Existing constituents retained if their rank $\le 1.2 \times N$ (rank $\le 60$).
+    - **Single Sector Concentration Cap**: Max 25% single sector weight ($\lfloor 50 \times 0.25 \rfloor = 12$ stocks max). If breached, lowest-ranked constituent in that sector is dropped and replaced with the next highest-scoring candidate from a non-breaching sector.
+    - **Transaction Costs**: 0.20% (20 bps) one-way on traded value ($2 \times \text{turnover} \times 0.20\%$) deducted from net index levels at each rebalance.
     """)
 

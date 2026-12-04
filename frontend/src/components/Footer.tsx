@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { TerminalStatus, MetaResponse } from '../types';
-import { refreshMarketData } from '../api';
+import { refreshMarketData, IS_STATIC } from '../api';
 
 interface FooterProps {
   status?: TerminalStatus | null;
@@ -117,11 +117,15 @@ export const Footer: React.FC<FooterProps> = ({ status, meta, onRefreshData }) =
           {/* Refresh Data Button */}
           <button
             onClick={handleManualRefresh}
-            disabled={refreshing}
-            className="px-2 py-0.2 bg-[#1A1A1A] hover:bg-[#252525] text-[#EDEDED] hover:text-[#FF9F1A] border border-[#333333] hover:border-[#FF9F1A] text-[10px] font-bold transition-colors whitespace-nowrap disabled:opacity-50"
-            title="Incrementally download missing days up to most recent trading day"
+            disabled={refreshing || IS_STATIC}
+            className="px-2 py-0.2 bg-[#1A1A1A] hover:bg-[#252525] text-[#EDEDED] hover:text-[#FF9F1A] border border-[#333333] hover:border-[#FF9F1A] text-[10px] font-bold transition-colors whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
+            title={
+              IS_STATIC
+                ? 'Disabled in static demo mode (precomputed results)'
+                : 'Incrementally download missing days up to most recent trading day'
+            }
           >
-            {refreshing ? 'Refreshing...' : (refreshMsg || '↻ Refresh data')}
+            {IS_STATIC ? '↻ Refresh disabled (Demo)' : (refreshing ? 'Refreshing...' : (refreshMsg || '↻ Refresh data'))}
           </button>
         </div>
 

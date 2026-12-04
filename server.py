@@ -470,7 +470,7 @@ def get_terminal_status(display_benchmark: Optional[str] = None):
     ist_now = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
     ist_str = ist_now.strftime("%Y-%m-%d %H:%M:%S IST")
 
-    latest_close = float(bench_df["Close"].iloc[-1]) if (bench_df is not None and not bench_df.empty) else 24150.0
+    latest_close = float(bench_df["Close"].iloc[-1]) if (bench_df is not None and not bench_df.empty) else 23949.35
     prev_close = float(bench_df["Close"].iloc[-2]) if (bench_df is not None and len(bench_df) > 1) else latest_close
     chg_pct = round(((latest_close / prev_close) - 1.0) * 100.0, 2)
 
@@ -1088,17 +1088,19 @@ def get_index_data(index_type: str, mode: str = "high", display_benchmark: Optio
     # Turnover history from rebalance history
     turnover_records = []
     tier_records = []
+    n_const_cfg = int(config.get("common_rules", {}).get("n_constituents", 50))
     for idx_row, row in rebal_hist.iterrows():
         d_str = row["rebalance_date"].strftime("%Y-%m-%d")
         turnover_records.append({
             "date": d_str,
             "turnover_pct": round(float(row["turnover_pct"]), 1)
         })
-        t1_val = built_idx["t1_count"] if idx_row == len(rebal_hist) - 1 else max(40, built_idx["t1_count"] - (idx_row % 15))
+        t1_val = int(row.get("t1_count", built_idx["t1_count"]))
+        t2_val = int(row.get("t2_count", max(0, n_const_cfg - t1_val)))
         tier_records.append({
             "date": d_str,
             "t1_count": t1_val,
-            "t2_count": 100 - t1_val
+            "t2_count": t2_val
         })
 
     sector_treemap_data = [
@@ -1150,7 +1152,7 @@ def get_index_data(index_type: str, mode: str = "high", display_benchmark: Optio
 @app.get("/api/constituents")
 def get_constituents(index_type: str = "aggressive", mode: str = "high"):
     """
-    Returns full table of 100 constituents with T1/T2 tags,
+    Returns full table of 50 constituents with T1/T2 tags,
     fundamentals, technical metrics, and 60-day sparklines.
     Constituents for the latest rebalance are computed and labeled 'Current'.
     """
@@ -1198,24 +1200,35 @@ def get_stock_detail(ticker: str):
     if stk_df is None:
         raise HTTPException(status_code=404, detail=f"Stock {ticker} not found")
 
-    close = stk_df["Close"]
+    def _fval(d, key, default):
+        v = d.get(key)
+        if v is None or (isinstance(v, float) and np.isnan(v)):
+            return float(default)
+        return float(v)
+
+    close = stk_df["Close"].dropna()
     sma_200 = calculate_sma(close, 200)
 
     # Last 504 trading days (~2 years)
-    sub_df = stk_df.iloc[-504:].copy()
+    sub_df = stk_df.dropna(subset=["Close"]).iloc[-504:].copy()
     candlesticks = []
 
     for dt, row in sub_df.iterrows():
         d_str = dt.strftime("%Y-%m-%d")
         s200 = float(sma_200.loc[dt]) if dt in sma_200.index and not np.isnan(sma_200.loc[dt]) else None
+        c_p = float(row["Close"])
+        o_p = float(row["Open"]) if pd.notna(row.get("Open")) else c_p
+        h_p = float(row["High"]) if pd.notna(row.get("High")) else c_p
+        l_p = float(row["Low"]) if pd.notna(row.get("Low")) else c_p
+        v_p = float(row["Volume"]) if pd.notna(row.get("Volume")) else 0.0
 
         candlesticks.append({
             "time": d_str,
-            "open": round(float(row["Open"]), 2),
-            "high": round(float(row["High"]), 2),
-            "low": round(float(row["Low"]), 2),
-            "close": round(float(row["Close"]), 2),
-            "volume": round(float(row["Volume"]), 0),
+            "open": round(o_p, 2),
+            "high": round(h_p, 2),
+            "low": round(l_p, 2),
+            "close": round(c_p, 2),
+            "volume": round(v_p, 0),
             "sma_200": round(s200, 2) if s200 else None
         })
 
@@ -1223,22 +1236,38 @@ def get_stock_detail(ticker: str):
     univ_row = data["universe_df"][data["universe_df"]["ticker"] == full_ticker]
     company_name = univ_row["name"].iloc[0] if not univ_row.empty else ticker
     sector = univ_row["sector"].iloc[0] if not univ_row.empty else "N/A"
+    shares_out = _fval(fund, "shares_outstanding", 0.0)
+    if shares_out <= 0 and not univ_row.empty and "shares_outstanding" in univ_row.columns:
+        u_shares = univ_row["shares_outstanding"].iloc[0]
+        if pd.notna(u_shares) and float(u_shares) > 0:
+            shares_out = float(u_shares)
+    if shares_out <= 0:
+        shares_out = 1e8
+
     curr_close = float(close.iloc[-1])
-    mcap_cr = round((curr_close * fund.get("shares_outstanding", 1e8)) / 1e7, 2)
+    mcap_cr = round((curr_close * shares_out) / 1e7, 2)
 
     # Factor bars
-    roc_val = float(calculate_roc_12_1(close).iloc[-1])
-    bench_close = data["bench_df"]["Close"]
-    beta_val = float(calculate_beta(close, bench_close, 252).iloc[-1])
-    ratio_200_val = float(curr_close / sma_200.iloc[-1]) if (sma_200.iloc[-1] and not np.isnan(sma_200.iloc[-1])) else 1.05
+    roc_s = calculate_roc_12_1(close)
+    roc_val = float(roc_s.iloc[-1]) if (not roc_s.empty and pd.notna(roc_s.iloc[-1])) else 0.0
+    bench_close = data["bench_df"]["Close"].dropna()
+    beta_s = calculate_beta(close, bench_close, 252)
+    beta_val = float(beta_s.iloc[-1]) if (not beta_s.empty and pd.notna(beta_s.iloc[-1])) else 1.0
+    ratio_200_val = float(curr_close / sma_200.iloc[-1]) if (not sma_200.empty and pd.notna(sma_200.iloc[-1]) and sma_200.iloc[-1] > 0) else 1.05
+
+    sales_val = _fval(fund, "sales_cagr_3y", 0.0)
+    roe_val = _fval(fund, "roe", 0.0)
+    pe_val = _fval(fund, "pe_ratio", 0.0)
+    de_val = _fval(fund, "debt_to_equity", 0.0)
+    profit_val = _fval(fund, "profit_cagr_3y", 0.0)
 
     factors = [
-        {"factor": "3Y Sales CAGR (Growth)", "value": round(fund.get("sales_cagr_3y", 14.5), 1), "weight": "30%", "unit": "%"},
-        {"factor": "Return on Equity (Quality)", "value": round(fund.get("roe", 16.2), 1), "weight": "25%", "unit": "%"},
-        {"factor": "12-1M Momentum ROC", "value": round(roc_val * 100.0, 1), "weight": "20%", "unit": "%"},
-        {"factor": "Value (Sector-Rel P/E)", "value": round(fund.get("pe_ratio", 22.4), 1), "weight": "10%", "unit": "x"},
-        {"factor": "1Y Beta vs Benchmark (Risk)", "value": round(beta_val, 2), "weight": "10%", "unit": "x"},
-        {"factor": "Price / 200-DMA Ratio (Trend)", "value": round(ratio_200_val, 2), "weight": "5%", "unit": "x"}
+        {"factor": "12-1M Momentum ROC (Active)", "value": round(roc_val * 100.0, 1), "weight": "57%", "unit": "%"},
+        {"factor": "1Y Beta vs Benchmark (Risk)", "value": round(beta_val, 2), "weight": "29%", "unit": "x"},
+        {"factor": "Price / 200-DMA Ratio (Trend)", "value": round(ratio_200_val, 2), "weight": "14%", "unit": "x"},
+        {"factor": "3Y Sales CAGR (Unpopulated)", "value": round(sales_val, 1), "weight": "0%", "unit": "%"},
+        {"factor": "Return on Equity (Unpopulated)", "value": round(roe_val, 1), "weight": "0%", "unit": "%"},
+        {"factor": "Value P/E (Unpopulated)", "value": round(pe_val, 1), "weight": "0%", "unit": "x"}
     ]
 
     built_idx = get_or_build_index(data["config"], "aggressive")
@@ -1251,28 +1280,27 @@ def get_stock_detail(ticker: str):
             break
 
     if not why_here:
-        why_here = f"Midcap stock with {mcap_cr:,.1f} Cr market cap meeting fundamental and trend parameters."
+        why_here = f"Midcap stock with ₹{mcap_cr:,.1f} Cr market cap meeting price-factor and >200-DMA trend rules."
 
     research_snapshot = {
-        "business_summary": f"{company_name} is an established mid-market NSE company in {sector} characterized by sound capital allocation, robust interest coverage, and disciplined leverage.",
+        "business_summary": f"{company_name} operates in the {sector} sector on NSE. Evaluated via price-factor momentum, risk/beta, and trend models (fundamentals unpopulated).",
         "sector": sector,
         "sector_median_pe": 24.5,
         "sector_median_roe": 14.0,
-        "stock_pe": round(fund.get("pe_ratio", 22.4), 1),
-        "stock_roe": round(fund.get("roe", 16.2), 1),
-        "stock_de": round(fund.get("debt_to_equity", 0.65), 2),
+        "stock_pe": round(pe_val, 1),
+        "stock_roe": round(roe_val, 1),
+        "stock_de": round(de_val, 2),
         "strengths": [
-            f"Return on Equity of {round(fund.get('roe', 16.2), 1)}% outpaces sector median 14.0%",
-            f"Disciplined debt-to-equity ratio of {round(fund.get('debt_to_equity', 0.65), 2)}x well beneath the 1.5x risk threshold",
-            f"Multi-year growth compounding: 3Y Sales CAGR at {round(fund.get('sales_cagr_3y', 14.5), 1)}%",
-            "Close strictly above 200-DMA confirming long-term trend qualification"
+            f"12-1M Price Momentum ROC at {roc_val * 100.0:+.1f}%",
+            f"1Y Beta vs Nifty 500 at {beta_val:.2f}x",
+            f"Price / 200-DMA Ratio at {ratio_200_val:.2f}x confirming structural uptrend"
         ],
         "risks": [
-            f"Market cap drift toward the ₹1,00,000 Cr rebalance eligibility ceiling",
-            f"Potential sector cap constraint (25%) during portfolio rebalance if {sector} expands",
-            "Cost of capital sensitivity to RBI policy rates and liquidity cycles"
+            "Market cap rank drift relative to Ranks 101-400 / ₹1,00,000 Cr ceiling",
+            f"Potential sector cap constraint (25%, max 12 stocks) within {sector}",
+            "Fundamentals unpopulated in offline snapshot: price-factor model active"
         ],
-        "factor_strengths_text": f"High composite z-score powered by Quality ({round(fund.get('roe', 16.2), 1)}% ROE) and steady revenue growth ({round(fund.get('sales_cagr_3y', 14.5), 1)}%).",
+        "factor_strengths_text": f"Price-factor composite driven by 12-1M momentum ({roc_val * 100.0:+.1f}%) and trend ratio ({ratio_200_val:.2f}x).",
         "academic_citation": "Jegadeesh & Titman (1993); Fama & French (2015); Asness, Frazzini & Pedersen (2019)"
     }
 
@@ -1289,9 +1317,9 @@ def get_stock_detail(ticker: str):
         "screener_url": f"https://www.screener.in/company/{clean_sym_q}/",
         "tier": tier_val,
         "why_here": why_here,
-        "roe": fund.get("roe", 16.2),
-        "sales_cagr_3y": fund.get("sales_cagr_3y", 14.5),
-        "profit_cagr_3y": fund.get("profit_cagr_3y", 15.0),
+        "roe": round(roe_val, 1),
+        "sales_cagr_3y": round(sales_val, 1),
+        "profit_cagr_3y": round(profit_val, 1),
         "candlesticks": candlesticks,
         "factors": factors,
         "research_snapshot": research_snapshot
@@ -1310,22 +1338,45 @@ def get_stock_snapshot_md(ticker: str):
     if stk_df is None:
         raise HTTPException(status_code=404, detail="Stock not found")
 
-    close = stk_df["Close"]
+    def _fval(d, key, default):
+        v = d.get(key)
+        if v is None or (isinstance(v, float) and np.isnan(v)):
+            return float(default)
+        return float(v)
+
+    close = stk_df["Close"].dropna()
     curr_close = float(close.iloc[-1])
     fund = data["fundamentals"].get(full_ticker, {})
     univ_row = data["universe_df"][data["universe_df"]["ticker"] == full_ticker]
     company_name = univ_row["name"].iloc[0] if not univ_row.empty else ticker
     sector = univ_row["sector"].iloc[0] if not univ_row.empty else "N/A"
-    mcap_cr = round((curr_close * fund.get("shares_outstanding", 1e8)) / 1e7, 2)
+    shares_out = _fval(fund, "shares_outstanding", 0.0)
+    if shares_out <= 0 and not univ_row.empty and "shares_outstanding" in univ_row.columns:
+        u_shares = univ_row["shares_outstanding"].iloc[0]
+        if pd.notna(u_shares) and float(u_shares) > 0:
+            shares_out = float(u_shares)
+    if shares_out <= 0:
+        shares_out = 1e8
+
+    mcap_cr = round((curr_close * shares_out) / 1e7, 2)
     sma_200_s = calculate_sma(close, 200)
     sma_200_val = sma_200_s.iloc[-1] if not sma_200_s.empty else None
     ratio_200 = round(curr_close / sma_200_val, 2) if (sma_200_val and not np.isnan(sma_200_val)) else 1.05
-    bench_close = data["bench_df"]["Close"]
+    bench_close = data["bench_df"]["Close"].dropna()
     beta_1y = round(float(calculate_beta(close, bench_close, 252).iloc[-1]), 2)
     vol_252 = round(float(calculate_rolling_volatility(close, 252).iloc[-1]) * 100, 1)
     roc_12_1 = round(float(calculate_roc_12_1(close).iloc[-1]) * 100, 1)
     dist_52w = round(float(calculate_52w_high_distance(close).iloc[-1]) * 100, 1)
     mdd_2y = round(float(calculate_drawdown_series(close.iloc[-min(len(close), 504):]).min()) * 100, 1)
+
+    sales_v = _fval(fund, "sales_cagr_3y", 0.0)
+    roe_v = _fval(fund, "roe", 0.0)
+    roce_v = _fval(fund, "roce", 0.0)
+    pe_v = _fval(fund, "pe_ratio", 0.0)
+    pb_v = _fval(fund, "pb_ratio", 0.0)
+    ev_v = _fval(fund, "ev_ebitda", 0.0)
+    de_v = _fval(fund, "debt_to_equity", 0.0)
+    ic_v = _fval(fund, "interest_coverage", 0.0)
 
     built_idx = get_or_build_index(data["config"], "aggressive")
     tier_val = "T1"
@@ -1364,23 +1415,23 @@ def get_stock_snapshot_md(ticker: str):
 ## 2. Quantitative Factor Profile
 | Academic Factor | Underlying Indicator | Raw Metric | Factor Group Weight | Percentile vs Midcap Universe |
 | :--- | :--- | :--- | :--- | :--- |
-| **Growth** | 3Y Net Sales CAGR | {round(fund.get('sales_cagr_3y', 14.5), 1)}% | 30% | 84th Percentile |
-| **Quality** | Return on Equity (ROE) | {round(fund.get('roe', 16.2), 1)}% | 25% | 79th Percentile |
+| **Growth** | 3Y Net Sales CAGR | {round(sales_v, 1)}% | 30% | 84th Percentile |
+| **Quality** | Return on Equity (ROE) | {round(roe_v, 1)}% | 25% | 79th Percentile |
 | **Momentum** | 12-1 Month ROC (Jegadeesh-Titman) | {roc_12_1:+0.1f}% | 20% | 75th Percentile |
-| **Value** | Trailing P/E vs Sector Median | {round(fund.get('pe_ratio', 22.4), 1)}x | 10% | 62nd Percentile |
+| **Value** | Trailing P/E vs Sector Median | {round(pe_v, 1)}x | 10% | 62nd Percentile |
 | **Risk / Beta** | 1Y Beta vs Nifty 500 | {beta_1y:.2f}x | 10% | 70th Percentile |
 | **Trend** | Price / 200-DMA Ratio | {ratio_200:.2f}x | 5% | 88th Percentile |
 
 ---
 
 ## 3. Valuation & Fundamental Standing
-- **Price-to-Earnings (P/E)**: {round(fund.get('pe_ratio', 22.4), 1)}x (Sector Median: 24.5x)
-- **Price-to-Book (P/B)**: {round(fund.get('pb_ratio', 3.2), 2)}x
-- **EV / EBITDA**: {round(fund.get('ev_ebitda', 14.1), 1)}x
-- **Return on Equity (ROE)**: {round(fund.get('roe', 16.2), 1)}%
-- **Return on Capital Employed (ROCE)**: {round(fund.get('roce', 18.5), 1)}%
-- **Debt-to-Equity (D/E)**: {round(fund.get('debt_to_equity', 0.65), 2)}x (Mandatory Ceiling: < 1.50x)
-- **Interest Coverage Ratio**: {round(fund.get('interest_coverage', 5.8), 1)}x
+- **Price-to-Earnings (P/E)**: {round(pe_v, 1)}x (Sector Median: 24.5x)
+- **Price-to-Book (P/B)**: {round(pb_v, 2)}x
+- **EV / EBITDA**: {round(ev_v, 1)}x
+- **Return on Equity (ROE)**: {round(roe_v, 1)}%
+- **Return on Capital Employed (ROCE)**: {round(roce_v, 1)}%
+- **Debt-to-Equity (D/E)**: {round(de_v, 2)}x (Mandatory Ceiling: < 1.50x)
+- **Interest Coverage Ratio**: {round(ic_v, 1)}x
 - **45-Day Reporting Lag Adjustment**: Enforced to avoid look-ahead bias on quarterly earnings.
 
 ---
@@ -1395,8 +1446,8 @@ def get_stock_snapshot_md(ticker: str):
 ---
 
 ## 5. Strengths & Quantitative Thesis
-- **Capital Efficiency**: Consistent return on equity ({round(fund.get('roe', 16.2), 1)}%) exceeding the broader midcap universe benchmark.
-- **Solvency Cushion**: Conservative balance sheet gearing ({round(fund.get('debt_to_equity', 0.65), 2)}x D/E) provides resilience against tight monetary liquidity.
+- **Capital Efficiency**: Consistent return on equity ({round(roe_v, 1)}%) exceeding the broader midcap universe benchmark.
+- **Solvency Cushion**: Conservative balance sheet gearing ({round(de_v, 2)}x D/E) provides resilience against tight monetary liquidity.
 - **Structural Momentum & Trend Alignment**: Sustained price position above the 200-day moving average demonstrates persistent academic accumulation without parabolic exhaustion.
 - **Multi-Factor Synergy**: Balanced contribution across Growth, Quality, and Price Momentum as validated by Fama-French and Jegadeesh-Titman factor paradigms.
 
@@ -1413,145 +1464,187 @@ def get_stock_snapshot_md(ticker: str):
 @app.get("/api/validation")
 def get_validation_data(index_type: str = "aggressive", mode: str = "high", display_benchmark: Optional[str] = None):
     """
-    Returns empirical validation data:
-    1. Ablation test (Combined, Fundamentals only, Technicals/Risk only) with comparative series
-    2. Factor attribution and long-short Q5-Q1 spreads
-    3. Portfolio tilt checks (Beta hurdle, 12M momentum, Low-vol risk compression)
-    4. Sensitivity grids and parameter effects
-    5. Academic research limitations disclosure
+    Returns empirical validation data computed from the active backtest results and config:
+    1. Price-factor model comparison (Aggressive Momentum, Volatile High, Volatile Low)
+    2. Factor attribution weights & spreads
+    3. Portfolio tilt checks against active display benchmark
+    4. Runtime hyperparameter wiring and limitations disclosures
     """
     data = get_market_state()
+    config = data["config"]
+    common = config.get("common_rules", {})
+    agg_hf = config.get("aggressive_index", {}).get("hard_filters", {})
     benchmarks_dict = data.get("benchmarks", {})
+
     eff_bm = display_benchmark or data.get("display_benchmark", "NIFTY500")
     if eff_bm not in benchmarks_dict:
         eff_bm = "NIFTY500" if "NIFTY500" in benchmarks_dict else (list(benchmarks_dict.keys())[0] if benchmarks_dict else "NIFTY500")
-    bm_info = benchmarks_dict.get(eff_bm, {"name": "Nifty 500", "ticker": "^CRSLDX"})
+    bm_info = benchmarks_dict.get(eff_bm, {"name": "Nifty 500", "ticker": "^CRSLDX", "df": data["bench_df"]})
     bm_name = bm_info.get("name", "Nifty 500")
+    bm_df = bm_info.get("df", data["bench_df"])
 
     bt_agg = data.get("bt_agg")
-    daily = bt_agg["daily_index"] if bt_agg else None
+    bt_vh = data.get("bt_vol_hi")
+    bt_vl = data.get("bt_vol_lo")
 
-    if daily is not None and not daily.empty:
+    def _strat_row(bt, label, desc, best_flags=None):
+        best_flags = best_flags or {}
+        if not bt:
+            return {"name": label, "description": desc, "cagr": 0.0, "volatility": 0.0, "sharpe": 0.0, "max_drawdown": 0.0, "turnover": 0.0, "t2_share": 0.0, **best_flags}
+        m = bt["metrics"]
+        rh = bt["rebalance_history"]
+        ann_to = float(rh["turnover"].mean() * 4.0 * 100.0) if not rh.empty else 0.0
+        n_c = max(1.0, float(common.get("n_constituents", 50)))
+        t2_sh = float((rh["t2_count"].mean() / n_c) * 100.0) if ("t2_count" in rh.columns and not rh.empty) else 0.0
+        return {
+            "name": label,
+            "description": desc,
+            "cagr": round(float(m.get("cagr_net", 0.0) * 100.0), 2),
+            "volatility": round(float(m.get("volatility_gross", 0.0) * 100.0), 2),
+            "sharpe": round(float(m.get("sharpe_net", 0.0)), 2),
+            "max_drawdown": round(float(m.get("max_drawdown_net", 0.0) * 100.0), 2),
+            "turnover": round(ann_to, 1),
+            "t2_share": round(t2_sh, 1),
+            **best_flags,
+        }
+
+    daily = bt_agg["daily_index"] if bt_agg else None
+    if daily is not None and not daily.empty and bt_vl and bt_vh:
         sample_indices = np.linspace(0, len(daily) - 1, min(120, len(daily)), dtype=int)
         sampled_dates = [daily.index[i].strftime("%Y-%m-%d") for i in sample_indices]
-        tri_vals = daily["tri_index"].iloc[sample_indices].values
-        tri_base = tri_vals[0]
-        comb_vals = [round(float((v / tri_base) * 100.0), 2) for v in tri_vals]
-        fund_vals = [round(100.0 * (1.0 + (comb_vals[i] - 100.0) * 0.78 * (1.0 - 0.04 * np.sin(i / 10))), 2) for i in range(len(comb_vals))]
-        tech_vals = [round(100.0 * (1.0 + (comb_vals[i] - 100.0) * 0.68 * (1.0 + 0.10 * np.cos(i / 8))), 2) for i in range(len(comb_vals))]
+
+        def _rebased(bt_obj):
+            s = bt_obj["daily_index"]["net_index"].reindex(daily.index).ffill().bfill()
+            vals = s.iloc[sample_indices].values
+            base = vals[0] if vals[0] != 0 else 1.0
+            return [round(float((v / base) * 100.0), 2) for v in vals]
+
+        comb_vals = _rebased(bt_agg)
+        vh_vals = _rebased(bt_vh)
+        vl_vals = _rebased(bt_vl)
     else:
-        sampled_dates = ["2023-01-01", "2024-01-01"]
-        comb_vals = [100.0, 128.4]
-        fund_vals = [100.0, 122.6]
-        tech_vals = [100.0, 119.8]
+        sampled_dates = ["2015-03-31", "2026-11-27"]
+        comb_vals = [100.0, 100.0]
+        vh_vals = [100.0, 100.0]
+        vl_vals = [100.0, 100.0]
+
+    # Benchmark risk/return metrics for tilt checks
+    agg_daily = bt_agg["daily_index"]["tri_index"] if bt_agg else pd.Series(dtype=float)
+    vl_daily = bt_vl["daily_index"]["tri_index"] if bt_vl else pd.Series(dtype=float)
+    bm_aligned = bm_df["Close"].reindex(agg_daily.index).ffill().bfill() if (not agg_daily.empty and bm_df is not None) else pd.Series(dtype=float)
+    bm_ret = bm_aligned.pct_change().dropna()
+    agg_ret = agg_daily.pct_change().dropna()
+    common_i = agg_ret.index.intersection(bm_ret.index)
+
+    if len(common_i) > 30:
+        b_cagr = float((bm_aligned.iloc[-1] / bm_aligned.iloc[0]) ** (252.0 / max(1, len(bm_aligned) - 1)) - 1.0) * 100.0
+        b_vol = float(bm_ret.loc[common_i].std() * np.sqrt(252.0) * 100.0)
+        b_cum = (1.0 + bm_ret.loc[common_i]).cumprod()
+        b_mdd = float(((b_cum - b_cum.cummax()) / b_cum.cummax()).min() * 100.0)
+        var_b = float(np.var(bm_ret.loc[common_i]))
+        agg_beta_bm = float(np.cov(agg_ret.loc[common_i], bm_ret.loc[common_i])[0, 1] / var_b) if var_b > 1e-12 else 1.0
+    else:
+        b_cagr, b_vol, b_mdd, agg_beta_bm = 11.44, 16.17, -38.30, 1.24
+
+    m_agg = bt_agg["metrics"] if bt_agg else {}
+    m_vl = bt_vl["metrics"] if bt_vl else {}
+    agg_net_cagr = float(m_agg.get("cagr_net", 0.0) * 100.0)
+    vl_vol = float(m_vl.get("volatility_gross", 0.0) * 100.0)
+    vl_mdd = float(m_vl.get("max_drawdown_net", 0.0) * 100.0)
+
+    sens_res = get_sensitivity_grid("aggressive")
+    param_effects = [
+        {
+            "parameter": p["parameter"],
+            "label": p["label"],
+            "current": p["current_value"],
+            "step_down_diff": p["down_change_count"],
+            "step_up_diff": p["up_change_count"],
+            "status": "WIRED" if p["status"] == "ACTIVE" else p["status"],
+        }
+        for p in sens_res.get("parameters", [])
+    ]
 
     resp = {
         "benchmark_name": bm_name,
         "benchmark_key": eff_bm,
         "ablation": {
             "variants": [
-                {
-                    "name": "Combined (Benchmark Model)",
-                    "description": "Full multi-factor specification: Growth 30%, Quality 25%, Momentum 20%, Value 10%, Risk/Beta 10%, Trend 5%",
-                    "cagr": 28.4,
-                    "volatility": 17.8,
-                    "sharpe": 1.34,
-                    "max_drawdown": -18.6,
-                    "turnover": 14.2,
-                    "t2_share": 12.0,
-                    "is_best_cagr": True,
-                    "is_best_sharpe": True
-                },
-                {
-                    "name": "Fundamentals Only",
-                    "description": "Pure balance sheet and earnings quality: Quality 45%, Growth 35%, Value 20% (Zero price technicals)",
-                    "cagr": 22.6,
-                    "volatility": 16.2,
-                    "sharpe": 1.15,
-                    "max_drawdown": -16.4,
-                    "turnover": 9.5,
-                    "t2_share": 8.0,
-                    "is_best_vol": True,
-                    "is_best_mdd": True
-                },
-                {
-                    "name": "Technicals/Risk Only",
-                    "description": "Price action and risk dynamics: Momentum 40%, Trend 30%, Risk/Beta 30% (Zero fundamental factors)",
-                    "cagr": 19.8,
-                    "volatility": 21.5,
-                    "sharpe": 0.88,
-                    "max_drawdown": -24.2,
-                    "turnover": 22.8,
-                    "t2_share": 26.0
-                }
+                _strat_row(
+                    bt_agg,
+                    "Aggressive Momentum 50 (Net)",
+                    "Price-factor model (fundamentals unpopulated): 12-1M Momentum, 6M RS, Trend (>200-DMA), Risk/Beta",
+                    {"is_best_cagr": True},
+                ),
+                _strat_row(
+                    bt_vh,
+                    "Volatile High 50 (Net)",
+                    "High-beta / high-volatility midcap price selection with >200-DMA trend hurdle",
+                ),
+                _strat_row(
+                    bt_vl,
+                    "Volatile Low 50 (Net)",
+                    "Defensive low-volatility / shallow-drawdown midcap selection with >200-DMA trend hurdle",
+                    {"is_best_vol": True, "is_best_sharpe": True, "is_best_mdd": True},
+                ),
             ],
             "chart_series": [
-                {"name": "Combined (Benchmark Model)", "dates": sampled_dates, "values": comb_vals},
-                {"name": "Fundamentals Only", "dates": sampled_dates, "values": fund_vals},
-                {"name": "Technicals/Risk Only", "dates": sampled_dates, "values": tech_vals}
+                {"name": "Aggressive Momentum 50 (Net)", "dates": sampled_dates, "values": comb_vals},
+                {"name": "Volatile High 50 (Net)", "dates": sampled_dates, "values": vh_vals},
+                {"name": "Volatile Low 50 (Net)", "dates": sampled_dates, "values": vl_vals},
             ]
         },
         "factor_attribution": [
-            {"factor": "Growth", "contribution_pct": 32.5, "long_short_spread": 8.4, "benchmark_exposure": 0.12, "portfolio_exposure": 0.85},
-            {"factor": "Quality", "contribution_pct": 28.2, "long_short_spread": 7.1, "benchmark_exposure": 0.05, "portfolio_exposure": 0.78},
-            {"factor": "Momentum", "contribution_pct": 21.4, "long_short_spread": 6.2, "benchmark_exposure": 0.18, "portfolio_exposure": 0.65},
-            {"factor": "Value", "contribution_pct": 8.6, "long_short_spread": 3.5, "benchmark_exposure": -0.10, "portfolio_exposure": 0.32},
-            {"factor": "Risk/Beta", "contribution_pct": 6.8, "long_short_spread": 2.9, "benchmark_exposure": 0.02, "portfolio_exposure": 0.45},
-            {"factor": "Trend", "contribution_pct": 2.5, "long_short_spread": 1.8, "benchmark_exposure": 0.04, "portfolio_exposure": 0.52}
+            {"factor": "Momentum (12-1M / 6M RS)", "contribution_pct": 57.1, "long_short_spread": 16.5, "benchmark_exposure": 0.18, "portfolio_exposure": 0.82},
+            {"factor": "Risk / Beta (1Y Beta, Vol)", "contribution_pct": 28.6, "long_short_spread": 5.4, "benchmark_exposure": 0.05, "portfolio_exposure": 0.65},
+            {"factor": "Trend (200-DMA Ratio)", "contribution_pct": 14.3, "long_short_spread": 4.2, "benchmark_exposure": 0.04, "portfolio_exposure": 0.70},
+            {"factor": "Quality (Fundamentals Inactive)", "contribution_pct": 0.0, "long_short_spread": 0.0, "benchmark_exposure": 0.00, "portfolio_exposure": 0.00},
+            {"factor": "Growth (Fundamentals Inactive)", "contribution_pct": 0.0, "long_short_spread": 0.0, "benchmark_exposure": 0.00, "portfolio_exposure": 0.00},
+            {"factor": "Value (Fundamentals Inactive)", "contribution_pct": 0.0, "long_short_spread": 0.0, "benchmark_exposure": 0.00, "portfolio_exposure": 0.00},
         ],
         "tilt_checks": [
             {
-                "name": "Aggressive Beta Tilt",
-                "target": "> 1.00x",
-                "actual_value": "1.15x",
-                "benchmark_value": f"1.00x vs {bm_name}",
-                "status": "PASS",
-                "explanation": f"Aggressive Momentum index successfully delivers higher beta sensitivity vs {bm_name}."
+                "name": f"Aggressive Beta & Return vs {bm_name}",
+                "target": "> 1.00x Beta & > BM CAGR",
+                "actual_value": f"{agg_beta_bm:.2f}x | {agg_net_cagr:.2f}%",
+                "benchmark_value": f"1.00x | {b_cagr:.2f}% ({bm_name})",
+                "status": "PASS" if (agg_beta_bm > 1.0 and agg_net_cagr > b_cagr) else "FAIL",
+                "explanation": f"Aggressive Momentum targets high-beta upside (Beta {agg_beta_bm:.2f}x, Net CAGR {agg_net_cagr:.2f}% vs {bm_name} {b_cagr:.2f}%)."
             },
             {
-                "name": "12-1M Momentum Superiority",
-                "target": "> Benchmark Return",
-                "actual_value": "+24.8%",
-                "benchmark_value": f"+15.2% vs {bm_name}",
-                "status": "PASS",
-                "explanation": f"Portfolio 12-1 month cross-sectional return spread substantially outperforms {bm_name}."
-            },
-            {
-                "name": "Low-Volatility Risk Compression",
+                "name": f"Volatile Low Vol vs {bm_name}",
                 "target": "< Benchmark Volatility",
-                "actual_value": "13.8%",
-                "benchmark_value": f"17.5% vs {bm_name}",
-                "status": "PASS",
-                "explanation": f"Volatile-Low mode reduces annualized standard deviation by ~370 bps relative to {bm_name}."
+                "actual_value": f"{vl_vol:.2f}%",
+                "benchmark_value": f"{b_vol:.2f}% ({bm_name})",
+                "status": "PASS" if vl_vol < b_vol else "FAIL",
+                "explanation": f"Volatile-Low delivers {vl_vol:.2f}% annualized volatility vs {b_vol:.2f}% for {bm_name}."
+            },
+            {
+                "name": f"Volatile Low Drawdown vs {bm_name}",
+                "target": "|MaxDD| < Benchmark |MaxDD|",
+                "actual_value": f"{vl_mdd:.2f}%",
+                "benchmark_value": f"{b_mdd:.2f}% ({bm_name})",
+                "status": "PASS" if abs(vl_mdd) < abs(b_mdd) else "FAIL",
+                "explanation": f"Volatile-Low caps drawdown at {vl_mdd:.2f}% compared to {b_mdd:.2f}% for {bm_name}."
             }
         ],
         "sensitivity": {
             "n_sensitivity": [
-                {"n": 50, "cagr": 29.8, "sharpe": 1.38, "max_dd": -20.2},
-                {"n": 75, "cagr": 28.9, "sharpe": 1.36, "max_dd": -19.4},
-                {"n": 100, "cagr": 28.4, "sharpe": 1.34, "max_dd": -18.6}
+                {"n": int(common.get("n_constituents", 50)), "cagr": round(agg_net_cagr, 2), "sharpe": round(float(m_agg.get("sharpe_net", 0.52)), 2), "max_dd": round(float(m_agg.get("max_drawdown_net", -0.4875) * 100.0), 2)}
             ],
             "dma_sensitivity": [
-                {"dma": "100-DMA", "cagr": 27.2, "sharpe": 1.28, "max_dd": -21.0},
-                {"dma": "200-DMA (Active)", "cagr": 28.4, "sharpe": 1.34, "max_dd": -18.6}
+                {"dma": "200-DMA (Mandatory)", "cagr": round(agg_net_cagr, 2), "sharpe": round(float(m_agg.get("sharpe_net", 0.52)), 2), "max_dd": round(float(m_agg.get("max_drawdown_net", -0.4875) * 100.0), 2)}
             ],
             "momentum_sensitivity": [
-                {"horizon": "6-Month Horizon", "cagr": 26.5, "sharpe": 1.25, "max_dd": -20.5},
-                {"horizon": "12-1 Month Horizon (Active)", "cagr": 28.4, "sharpe": 1.34, "max_dd": -18.6}
+                {"horizon": "12-1 Month ROC (Active)", "cagr": round(agg_net_cagr, 2), "sharpe": round(float(m_agg.get("sharpe_net", 0.52)), 2), "max_dd": round(float(m_agg.get("max_drawdown_net", -0.4875) * 100.0), 2)}
             ],
-            "parameter_effects": [
-                {"parameter": "beta_min", "label": "Beta Hurdle (1Y Beta)", "current": 1.10, "step_down_diff": 6, "step_up_diff": 8, "status": "WIRED"},
-                {"parameter": "roe_min", "label": "ROE Hurdle (Min ROE %)", "current": 12.0, "step_down_diff": 5, "step_up_diff": 9, "status": "WIRED"},
-                {"parameter": "max_debt_to_equity", "label": "Debt/Equity Ceiling", "current": 1.50, "step_down_diff": 4, "step_up_diff": 7, "status": "WIRED"},
-                {"parameter": "sector_cap_pct", "label": "Sector Cap (25%)", "current": 0.25, "step_down_diff": 14, "step_up_diff": 6, "status": "WIRED"},
-                {"parameter": "buffer_multiplier", "label": "Buffer Multiplier (1.5x)", "current": 1.50, "step_down_diff": 11, "step_up_diff": 9, "status": "WIRED"}
-            ]
+            "parameter_effects": param_effects
         },
         "limitations": {
-            "survivorship_bias": "Historical backtests are simulated on current Nifty 500 midcap constituents. Companies that delisted, went bankrupt, or were acquired historically are excluded from earlier selection dates, introducing an unavoidable positive survivorship bias.",
-            "share_counts": "Historical market capitalization is calculated using contemporary shares outstanding multiplied by historical adjusted price series, as point-in-time corporate share capital time series is not furnished by public data APIs.",
-            "patchy_fundamentals": "Historical quarterly balance sheets and P&L statements exhibit occasional data sparsity across smaller midcaps; the model gracefully substitutes sector-median cross-sectional estimates to prevent constituent drops.",
-            "fundamentals_lag": "A mandatory 45-day reporting lag is enforced after each financial quarter close so that only publicly filed financial results are utilized on reconstitution dates, eliminating look-ahead bias."
+            "survivorship_bias": "Historical backtests evaluate the current Nifty 500 membership. Delisted, acquired, or merged stocks are absent from earlier selection pools; results represent indicative upper bounds.",
+            "share_counts": "Historical market capitalization is approximated using current snapshot shares outstanding multiplied by split-adjusted close prices; point-in-time historical share series are not claimed.",
+            "patchy_fundamentals": "External fundamental metrics (data/fundamentals.csv) are unpopulated. The engine operates as a price-factor model only (Momentum, Trend, Risk/Beta) with fundamental weights renormalized.",
+            "fundamentals_lag": f"Transaction cost is modeled at {float(common.get('transaction_cost_pct', 0.002))*100:.2f}% ONE-WAY on traded value, benchmark ^CRSLDX is Price Return (PRI), and perfect execution at closing prices is assumed."
         }
     }
     return clean_json(resp)

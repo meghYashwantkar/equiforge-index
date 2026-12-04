@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { fetchStatus, fetchIndexData, fetchConstituents, fetchMeta, fetchBenchmarks } from './api';
+import { fetchStatus, fetchIndexData, fetchConstituents, fetchMeta, fetchBenchmarks, IS_STATIC } from './api';
 import { TerminalStatus, IndexData, ConstituentsResponse, MetaResponse, BenchmarkItem } from './types';
 import { TopBar } from './components/TopBar';
 import { Footer } from './components/Footer';
@@ -14,17 +14,23 @@ type TabType = 'OVERVIEW' | 'STOCKS' | 'RATIOS' | 'VALIDATION' | 'HOW IT WORKS';
 
 export const App: React.FC = () => {
   const getInitialTab = (): TabType => {
-    const h = window.location.hash.replace('#', '').toUpperCase();
-    if (h === 'STOCKS') return 'STOCKS';
-    if (h === 'RATIOS') return 'RATIOS';
-    if (h === 'VALIDATION') return 'VALIDATION';
-    if (h === 'HOW-IT-WORKS' || h === 'HOWITWORKS') return 'HOW IT WORKS';
+    const rawHash = window.location.hash.replace('#', '').split('?')[0].toUpperCase();
+    if (rawHash === 'STOCKS') return 'STOCKS';
+    if (rawHash === 'RATIOS') return 'RATIOS';
+    if (rawHash === 'VALIDATION') return 'VALIDATION';
+    if (rawHash === 'HOW-IT-WORKS' || rawHash === 'HOWITWORKS') return 'HOW IT WORKS';
     return 'OVERVIEW';
   };
 
   const getInitialBm = (): string => {
     const params = new URLSearchParams(window.location.search);
-    return params.get('bm') || 'NIFTY500';
+    if (params.get('bm')) return params.get('bm') as string;
+    const hashQuery = window.location.hash.split('?')[1];
+    if (hashQuery) {
+      const hParams = new URLSearchParams(hashQuery);
+      if (hParams.get('bm')) return hParams.get('bm') as string;
+    }
+    return 'NIFTY500';
   };
 
   const [selectedIndex, setSelectedIndex] = useState<'aggressive' | 'volatile'>('aggressive');
@@ -69,6 +75,7 @@ export const App: React.FC = () => {
       if (h === '#settings' || h === '#sensitivity' || h === '#diff') {
         setIsSettingsOpen(true);
       } else {
+        setIsSettingsOpen(false);
         setActiveTab(getInitialTab());
       }
     };
@@ -125,6 +132,14 @@ export const App: React.FC = () => {
         benchmarksList={benchmarksList}
         onSelectBenchmark={handleSelectBenchmark}
       />
+
+      {/* STATIC DEMO MODE BANNER */}
+      {IS_STATIC && (
+        <div className="bg-[#1B150A] border-b border-[#FF9F1A]/40 text-[#FF9F1A] px-4 py-1 text-[11px] font-mono flex items-center justify-between shrink-0">
+          <span>Demo mode: precomputed results. Educational research, not investment advice.</span>
+          <span className="hidden md:inline text-[#8A8A8A]">Static Snapshot Build</span>
+        </div>
+      )}
 
       {/* 2. FIVE TABS NAVIGATION */}
       <div className="h-[38px] bg-[#0E0E0E] border-b border-[#2A2A2A] px-4 flex items-center justify-between shrink-0">

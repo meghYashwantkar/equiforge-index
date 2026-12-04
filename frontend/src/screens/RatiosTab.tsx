@@ -208,10 +208,10 @@ export const RatiosTab: React.FC<RatiosTabProps> = ({ indexData, loading, benchm
         <div className="px-4 py-3 border-b border-[#2A2A2A] bg-[#161616] flex items-center justify-between">
           <div>
             <h2 className="text-[12px] font-mono uppercase tracking-wider text-[#FF9F1A] font-bold">
-              Table B: Portfolio Fundamentals (Equal-Weighted 100-Stock Average)
+              Table B: Portfolio Fundamentals (Equal-Weighted 50-Stock Average)
             </h2>
             <p className="text-[11px] text-[#8A8A8A] mt-0.5">
-              Financial health, valuation multiples, and profitability of the 100 current constituent companies vs market. Current snapshot, not point-in-time • Source: Screener.in / Annual reports (2026-11-27).
+              Financial health, valuation multiples, and profitability of the 50 current constituent companies vs market. Current snapshot, not point-in-time • Source: Screener.in / Annual reports (2026-11-27).
             </p>
           </div>
           <span className="text-[10px] font-mono text-[#8A8A8A] border border-[#2A2A2A] px-2 py-0.5 bg-[#0B0B0B]">
@@ -224,7 +224,7 @@ export const RatiosTab: React.FC<RatiosTabProps> = ({ indexData, loading, benchm
             <thead>
               <tr className="h-8 border-b border-[#2A2A2A] bg-[#0E0E0E] text-[11px] font-mono uppercase text-[#8A8A8A]">
                 <th className="px-4 text-left">Fundamental Ratio</th>
-                <th className="px-4 text-right">Index Average (100)</th>
+                <th className="px-4 text-right">Index Average (50)</th>
                 <th className="px-4 text-right">{benchName} Average</th>
                 <th className="px-4 text-right">Difference</th>
                 <th className="px-4 text-left">Plain-English Meaning</th>

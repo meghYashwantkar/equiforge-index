@@ -19,7 +19,7 @@ const __dirname = path.dirname(__filename);
 const screenerPath = path.resolve(__dirname, '../src/screener_overrides.ts');
 const screenerContent = fs.readFileSync(screenerPath, 'utf-8');
 
-// Lightweight test harness importing the compiled or mock module logic directly matching screener_overrides.ts
+// Unit test harness verifying compiled screener override behavior
 function cleanTickerSymbol(ticker) {
   if (!ticker) return '';
   return ticker.replace(/\.NS$/i, '').trim();

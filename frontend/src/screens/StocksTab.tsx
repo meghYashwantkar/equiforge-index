@@ -241,7 +241,7 @@ export const StocksTab: React.FC<StocksTabProps> = ({
       <div className="flex-1 bg-[#121212] border border-[#2A2A2A] rounded-[2px] overflow-x-auto overflow-y-auto">
         {loading ? (
           <div className="text-center py-16 text-[#8A8A8A] text-[13px]">
-            Loading 100 constituents...
+            Loading 50 constituents...
           </div>
         ) : (
           <table className="w-full text-left border-collapse text-[12px]">
@@ -393,7 +393,7 @@ export const StocksTab: React.FC<StocksTabProps> = ({
                           className="flex items-center gap-1.5 group text-[#EDEDED] hover:text-[#FF9F1A] transition-colors"
                           title={`Open ${stock.name} (${stock.ticker}) on Screener.in ↗`}
                         >
-                          <span className="truncate max-w-[150px] group-hover:underline">
+                          <span className="truncate max-w-[160px] group-hover:underline">
                             {stock.name}
                           </span>
                           <span className="text-[11px] text-[#FF9F1A] font-mono group-hover:underline">

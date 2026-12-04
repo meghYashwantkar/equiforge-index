@@ -415,7 +415,7 @@ export const ValidationTab: React.FC<ValidationTabProps> = ({
               </thead>
               <tbody className="divide-y divide-[#161616]">
                 {data.sensitivity.n_sensitivity.map((row) => (
-                  <tr key={row.n} className={row.n === 100 ? 'text-[#FF9F1A] font-bold' : 'text-[#EDEDED]'}>
+                  <tr key={row.n} className={row.n === 50 ? 'text-[#FF9F1A] font-bold' : 'text-[#EDEDED]'}>
                     <td>{row.n}</td>
                     <td className="text-right">{row.cagr.toFixed(1)}%</td>
                     <td className="text-right">{row.sharpe.toFixed(2)}</td>
