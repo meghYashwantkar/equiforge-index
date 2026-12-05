@@ -1,8 +1,8 @@
 """
 Academic Quantitative Backtesting Engine.
 Executes historical backtests for:
-1. Aggressive Momentum Index.
-2. Volatile Index (High Volatility and Low Volatility modes).
+1. Equiforge Aggressive 50 (NMAG50).
+2. Equiforge Volatility 50 (High and Low modes: NMHI50 / NMLO50).
 
 Features:
 - Quarterly rebalancing (last trading day of Mar, Jun, Sep, Dec).
@@ -516,11 +516,11 @@ if __name__ == "__main__":
     stock_dfs, bench_df, bench_ticker, universe_df, fundamentals = load_all_market_data(cfg)
     engine = BacktestEngine(cfg, stock_dfs, bench_df, bench_ticker, universe_df, fundamentals)
 
-    print("\nExecuting NMAG50 (Aggressive Momentum 50) Backtest...")
+    print("\nExecuting Equiforge Aggressive 50 (NMAG50) Backtest...")
     res = engine.run_backtest(index_type="aggressive")
     m = res["metrics"]
     print("\n" + "=" * 60)
-    print("      NMAG30 QUANTITATIVE PERFORMANCE TEAR-SHEET")
+    print("      EQUIFORGE AGGRESSIVE 50 (NMAG50) TEAR-SHEET")
     print("=" * 60)
     print(f"Period:                {m['start_date']} to {m['end_date']} ({m['duration_years']} years)")
     print(f"Strategy CAGR (Gross): {m['cagr_gross']*100:.2f}% | Benchmark CAGR: {m['cagr_benchmark']*100:.2f}%")

@@ -9,6 +9,8 @@ interface StocksTabProps {
   t1Count: number;
   t2Count: number;
   loading: boolean;
+  indexName?: string;
+  indexTicker?: string;
 }
 
 type SortField =
@@ -37,6 +39,8 @@ export const StocksTab: React.FC<StocksTabProps> = ({
   t1Count,
   t2Count,
   loading,
+  indexName = 'Equiforge Aggressive 50',
+  indexTicker = 'NMAG50',
 }) => {
   const [search, setSearch] = useState('');
   const [sectorFilter, setSectorFilter] = useState('ALL');
@@ -141,7 +145,8 @@ export const StocksTab: React.FC<StocksTabProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', 'equiforge_constituents.csv');
+    const slug = indexName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    link.setAttribute('download', `${slug}_constituents.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -152,6 +157,10 @@ export const StocksTab: React.FC<StocksTabProps> = ({
       {/* HEADER SUMMARY BAR */}
       <div className="bg-[#121212] border border-[#2A2A2A] rounded-[2px] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="text-[13px] flex items-center gap-2 flex-wrap">
+          <span className="font-semibold text-[#EDEDED]">{indexName}</span>
+          <span className="text-[10px] text-[#8A8A8A] border border-[#2A2A2A] px-1.5 py-0.2 bg-[#161616]">
+            {indexTicker}
+          </span>
           <span className="px-1.5 py-0.5 text-[10px] font-bold bg-[#00D26A]/20 text-[#00D26A] border border-[#00D26A]/40 uppercase tracking-wider rounded-[2px] tabular-nums font-mono">
             {constituents[0]?.rebalance_label || 'Current'}
           </span>

@@ -100,6 +100,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           series={series}
           drawdowns={drawdowns}
           indexName={info.name}
+          indexTicker={info.ticker}
           benchmarkName={benchmarkName || info.benchmark_name || 'Nifty 500'}
           benchmarkKey={displayBenchmark || info.benchmark_key || 'NIFTY500'}
         />
@@ -126,9 +127,14 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
         <div className="bg-[#121212] border border-[#2A2A2A] rounded-[2px] p-3 flex flex-col justify-between font-mono">
           <div>
             <div className="flex items-center justify-between pb-2 border-b border-[#222222] mb-3">
-              <span className="text-[13px] font-semibold text-[#FF9F1A] uppercase tracking-wide">
-                Index Health &amp; Composition
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[13px] font-semibold text-[#FF9F1A] uppercase tracking-wide">
+                  Index Health &amp; Composition
+                </span>
+                <span className="text-[10px] text-[#8A8A8A] border border-[#2A2A2A] px-1.5 py-0.2 bg-[#161616]">
+                  {info.name} ({info.ticker})
+                </span>
+              </div>
               <span className="text-[11px] text-[#00D26A] font-medium">
                 Active &amp; Balanced
               </span>

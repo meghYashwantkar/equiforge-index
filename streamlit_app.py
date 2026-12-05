@@ -1,8 +1,8 @@
 """
 Academic Indian Equity Index Platform & Quantitative Backtesting Terminal.
-Constructs, attribution-analyzes, and backtests two equal-weighted equity indices on NSE:
-1. NMAG50: Nifty Midcap Aggressive Momentum 50
-2. NMHI50 / NMLO50: Nifty Midcap Volatile 50 (High-Volatility & Low-Volatility Modes)
+Constructs, attribution-analyzes, and backtests equal-weighted equity indices on NSE:
+1. Equiforge Aggressive 50 (NMAG50)
+2. Equiforge Volatility 50 (High) / Equiforge Volatility 50 (Low) (NMHI50 / NMLO50)
 """
 
 import os
@@ -30,7 +30,7 @@ from src.metrics import format_metrics_table, calculate_drawdown_series, calcula
 # PAGE CONFIGURATION & ACADEMIC THEME
 # ------------------------------------------------------------------------------
 st.set_page_config(
-    page_title="NSE Quantitative Index Platform | NMAG50 & NMHI50",
+    page_title="Equiforge Index Platform | Equiforge Aggressive 50 & Volatility 50",
     page_icon="⚡",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -202,9 +202,9 @@ with st.sidebar:
     index_choice = st.selectbox(
         "Target Index Methodology",
         [
-            "Nifty Midcap Aggressive Momentum 50 (NMAG50)",
-            "Nifty Midcap Volatile 50 - High Volatility Mode (NMHI50)",
-            "Nifty Midcap Volatile 50 - Low Volatility Mode (NMLO50)"
+            "Equiforge Aggressive 50 (NMAG50)",
+            "Equiforge Volatility 50 (High) (NMHI50)",
+            "Equiforge Volatility 50 (Low) (NMLO50)"
         ],
         index=0
     )
@@ -212,18 +212,21 @@ with st.sidebar:
     if "Aggressive" in index_choice:
         index_type = "aggressive"
         volatile_mode = "high"
-        index_label = "Nifty Midcap Aggressive Momentum 50"
+        index_label = "Equiforge Aggressive 50"
         index_ticker = "NMAG50"
-    elif "High Volatility" in index_choice:
+        file_slug = "equiforge_aggressive_50"
+    elif "(High)" in index_choice:
         index_type = "volatile"
         volatile_mode = "high"
-        index_label = "Nifty Midcap High Volatility 50"
+        index_label = "Equiforge Volatility 50 (High)"
         index_ticker = "NMHI50"
+        file_slug = "equiforge_volatility_50_high"
     else:
         index_type = "volatile"
         volatile_mode = "low"
-        index_label = "Nifty Midcap Low Volatility 50"
+        index_label = "Equiforge Volatility 50 (Low)"
         index_ticker = "NMLO50"
+        file_slug = "equiforge_volatility_50_low"
 
     st.markdown("---")
     st.markdown("#### 📐 Construction Hyperparameters")
@@ -702,7 +705,7 @@ with tab6:
         st.download_button(
             label="📥 Download Latest Constituents (CSV)",
             data=csv_const,
-            file_name=f"{index_ticker}_constituents_{pd.Timestamp.now().strftime('%Y%m%d')}.csv",
+            file_name=f"{file_slug}_constituents_{pd.Timestamp.now().strftime('%Y%m%d')}.csv",
             mime="text/csv",
             use_container_width=True
         )
@@ -712,7 +715,7 @@ with tab6:
         st.download_button(
             label="📥 Download Daily Index History (CSV)",
             data=csv_daily,
-            file_name=f"{index_ticker}_daily_series.csv",
+            file_name=f"{file_slug}_daily_series.csv",
             mime="text/csv",
             use_container_width=True
         )
@@ -730,7 +733,7 @@ with tab6:
         st.download_button(
             label="📊 Download Complete Excel Model (.xlsx)",
             data=excel_data,
-            file_name=f"{index_ticker}_quantitative_model.xlsx",
+            file_name=f"{file_slug}_quantitative_model.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             use_container_width=True
         )
@@ -743,11 +746,11 @@ with tab6:
     - **Liquidity**: 3-month average daily turnover $\ge$ ₹5 Crore.
     - **Trading History**: $\ge$ 252 trading sessions.
 
-    #### 2. NMAG50 Factor Model
+    #### 2. Equiforge Aggressive 50 (NMAG50) Factor Model
     - **Hard Filters**: Close > 200-DMA, 1Y Beta vs Benchmark > 1.30 (price-factor model while fundamentals are unpopulated).
     - **Composite Z-Score Weighting**: Price momentum (12-1M ROC), 6M Relative Strength, Trend, and Risk/Beta factors dynamically normalized.
 
-    #### 3. NMHI50 / NMLO50 Volatility Model
+    #### 3. Equiforge Volatility 50 (High / Low: NMHI50 / NMLO50) Model
     - **High Mode Weights**: 252d Volatility (35%), Growth (20%), Quality (20%), Beta (15%), Momentum (10%).
     - **Low Mode**: Reverse ranking plus filters (Close > 200-DMA, 2Y Max Drawdown > -35%, Downside deviation in lowest quartile).
 

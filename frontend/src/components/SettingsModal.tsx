@@ -316,7 +316,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* Hard Filter Thresholds */}
               <div className="p-3 bg-[#0E0E0E] border border-[#2A2A2A]">
                 <div className="text-[#FF9F1A] font-bold mb-2 uppercase tracking-wide">
-                  Tier 1 Hurdle Thresholds (Aggressive Index)
+                  Tier 1 Hurdle Thresholds (Equiforge Aggressive 50)
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                   <div>

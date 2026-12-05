@@ -7,6 +7,7 @@ interface IndexChartProps {
   series: IndexSeriesPoint[];
   drawdowns: DrawdownPoint[];
   indexName: string;
+  indexTicker?: string;
   benchmarkName?: string;
   benchmarkKey?: string;
 }
@@ -15,9 +16,9 @@ type TimeRange = '1Y' | '3Y' | '5Y' | 'MAX';
 type ChartMode = 'standard' | 'compare';
 
 const DEFAULT_SERIES_COLORS: Record<string, string> = {
-  NMAG100: '#FF9F1A',
-  NMHI100: '#2D9CFF',
-  NMLO100: '#00D26A',
+  NMAG50: '#FF9F1A',
+  NMHI50: '#2D9CFF',
+  NMLO50: '#00D26A',
   NIFTY500: '#8A8A8A',
   NIFTY50: '#E056FD',
   NIFTY_MIDCAP_100: '#F0932B',
@@ -26,9 +27,9 @@ const DEFAULT_SERIES_COLORS: Record<string, string> = {
 };
 
 const SERIES_LABELS: Record<string, string> = {
-  NMAG100: 'Aggressive 50',
-  NMHI100: 'Volatile High',
-  NMLO100: 'Volatile Low',
+  NMAG50: 'Equiforge Aggressive 50',
+  NMHI50: 'Equiforge Volatility 50 (High)',
+  NMLO50: 'Equiforge Volatility 50 (Low)',
   NIFTY500: 'Nifty 500',
   NIFTY50: 'Nifty 50',
   NIFTY_MIDCAP_100: 'Midcap 100',
@@ -40,6 +41,7 @@ export const IndexChart: React.FC<IndexChartProps> = ({
   series,
   drawdowns,
   indexName,
+  indexTicker,
   benchmarkName = 'Nifty 500',
   benchmarkKey = 'NIFTY500',
 }) => {
@@ -50,7 +52,7 @@ export const IndexChart: React.FC<IndexChartProps> = ({
   const [range, setRange] = useState<TimeRange>('MAX');
   const [compareData, setCompareData] = useState<CompareSeriesResponse | null>(null);
   const [compareLoading, setCompareLoading] = useState<boolean>(false);
-  const [selectedSeriesKeys, setSelectedSeriesKeys] = useState<string[]>(['NMAG100', benchmarkKey]);
+  const [selectedSeriesKeys, setSelectedSeriesKeys] = useState<string[]>(['NMAG50', benchmarkKey]);
 
   const [hoverInfo, setHoverInfo] = useState<{
     date: string;
@@ -499,9 +501,9 @@ export const IndexChart: React.FC<IndexChartProps> = ({
   }
 
   const allAvailableKeys = [
-    'NMAG100',
-    'NMHI100',
-    'NMLO100',
+    'NMAG50',
+    'NMHI50',
+    'NMLO50',
     'NIFTY500',
     'NIFTY50',
     'NIFTY_MIDCAP_100',
@@ -514,8 +516,13 @@ export const IndexChart: React.FC<IndexChartProps> = ({
       {/* Chart Header Bar */}
       <div className="h-9 px-3 border-b border-[#2A2A2A] bg-[#161616] flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#FF9F1A]">
-            {mode === 'standard' ? indexName : 'Comparative Overlay (Rebased to 100)'}
+          <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#FF9F1A] flex items-center gap-1.5">
+            <span>{mode === 'standard' ? indexName : 'Comparative Overlay (Rebased to 100)'}</span>
+            {mode === 'standard' && indexTicker && (
+              <span className="text-[9px] text-[#8A8A8A] border border-[#2A2A2A] px-1 py-0.2 bg-[#101010] font-normal">
+                {indexTicker}
+              </span>
+            )}
           </span>
           {mode === 'standard' && hoverInfo && (
             <div className="hidden md:flex items-center gap-2 text-[11px] font-mono text-[#8A8A8A]">

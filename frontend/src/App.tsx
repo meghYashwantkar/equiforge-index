@@ -117,6 +117,15 @@ export const App: React.FC = () => {
   const activeBm = benchmarksList.find((b) => b.key === displayBenchmark);
   const benchmarkName = activeBm ? activeBm.name : (status?.benchmark_name || 'Nifty 500');
 
+  const defaultIndexName =
+    selectedIndex === 'aggressive'
+      ? 'Equiforge Aggressive 50'
+      : volatileMode === 'high'
+      ? 'Equiforge Volatility 50 (High)'
+      : 'Equiforge Volatility 50 (Low)';
+  const defaultIndexTicker =
+    selectedIndex === 'aggressive' ? 'NMAG50' : volatileMode === 'high' ? 'NMHI50' : 'NMLO50';
+
   return (
     <div className="h-screen w-screen flex flex-col bg-[#0B0B0B] text-[#EDEDED] font-mono overflow-hidden select-none">
       {/* 1. TOP BAR */}
@@ -200,6 +209,8 @@ export const App: React.FC = () => {
             t1Count={constituents ? constituents.t1_count : 0}
             t2Count={constituents ? constituents.t2_count : 0}
             loading={loading}
+            indexName={indexData?.info?.name || defaultIndexName}
+            indexTicker={indexData?.info?.ticker || defaultIndexTicker}
           />
         )}
 

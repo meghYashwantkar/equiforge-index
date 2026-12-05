@@ -3,17 +3,38 @@ import { LearnMoreLink } from '../ratios';
 
 export const HowItWorksTab: React.FC = () => {
   return (
-    <div className="flex-1 overflow-y-auto p-4 max-w-4xl mx-auto space-y-6 text-[13px] leading-relaxed select-none">
+    <div className="flex-1 overflow-y-auto p-6 max-w-4xl mx-auto space-y-6 text-[13px] leading-relaxed select-none">
+      {/* ACADEMIC TITLE, AUTHOR & ABSTRACT */}
+      <div className="bg-[#121212] border border-[#2A2A2A] rounded-[2px] p-6 space-y-4">
+        <div>
+          <h1 className="text-[20px] font-semibold text-[#EDEDED] tracking-tight font-sans">
+            Equiforge: rules-based equal-weight index engine for Indian midcaps
+          </h1>
+          <p className="text-[12px] text-[#8A8A8A] mt-1 font-sans">
+            Author: Megh Yashwantkar | B.Tech (Computer Science), Savitribai Phule Pune University | December 2026
+          </p>
+        </div>
+
+        <div className="max-w-[800px] pt-2 border-t border-[#222222]">
+          <h2 className="text-[13px] font-semibold text-[#FF9F1A] uppercase tracking-wider mb-2 font-mono">
+            Abstract
+          </h2>
+          <p className="text-[13.5px] text-[#D8D8D8] leading-[1.7] font-sans">
+            This project builds Equiforge, a rules-based, equal-weighted index engine for Indian mid-cap equities. Three 50-stock indices (Equiforge Aggressive 50 and Equiforge Volatility 50, High and Low) are reconstituted quarterly using price-based factors (momentum, trend, beta, volatility), a 200-day trend filter, a sector cap and a turnover buffer. A validation framework tests the design for data errors, constituent overlap, factor significance (rank IC), regression alpha and out-of-sample behaviour. The Aggressive index outperformed the Nifty 500 but not the Nifty Midcap 100, and most alphas were not statistically significant at the 5% level. Results are subject to survivorship bias, current share counts and the absence of fundamental data.
+          </p>
+        </div>
+      </div>
+
       {/* SECTION 1: WHAT IS THIS INDEX */}
       <div className="bg-[#121212] border border-[#2A2A2A] rounded-[2px] p-4">
         <h2 className="text-[15px] font-bold text-[#FF9F1A] mb-2 uppercase tracking-wide">
           1. What is this Index?
         </h2>
         <p className="text-[#EDEDED] mb-3">
-          Equiforge constructs and manages custom systematic Indian equity indices designed for empirical research and academic implementation. Unlike traditional market-cap-weighted benchmarks where a handful of mega-caps dominate risk, each index holds <strong>EXACTLY 50 Indian midcap stocks</strong>, each with an <strong>equal weight of 2.00%</strong>.
+          Equiforge constructs and manages custom systematic Indian equity indices designed for empirical research and academic evaluation: <strong>Equiforge Aggressive 50</strong> (NMAG50), <strong>Equiforge Volatility 50 (High)</strong> (NMHI50), and <strong>Equiforge Volatility 50 (Low)</strong> (NMLO50). Unlike traditional market-cap-weighted benchmarks where a handful of mega-caps dominate risk, each index holds <strong>EXACTLY 50 Indian midcap stocks</strong>, each with an <strong>equal weight of 2.00%</strong>.
         </p>
         <p className="text-[#8A8A8A]">
-          Every quarter, all constituents are reset back to 2.00%. This periodic rebalancing harvests the size and quality premium while mitigating idiosyncratic stock concentration risk.
+          Every quarter, all constituents are reset back to 2.00%. This periodic rebalancing harvests size and factor premiums while mitigating idiosyncratic stock concentration risk.
         </p>
       </div>
 

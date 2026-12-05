@@ -1,7 +1,8 @@
 # Academic Validation & Data Integrity Audit Report: Equiforge Quantitative Index Engine
 
+**Author**: Megh Yashwantkar | B.Tech (Computer Science), Savitribai Phule Pune University | December 2026  
 **Data Version**: `Nifty500-RealPrices-v3.0 (2026-11-28)`  
-**Config Hash**: `1b005094`  
+**Config Hash**: `bb6218b1`  
 **Execution Timestamp**: `2026-12-04 15:54:21 IST`  
 **Engine Specification**: Equal-Weighted (1/N = 2.00%), $N=50$, Historical Market-Cap Ranks 101–400, Reconstitution Buffer 1.2x ($N \times 1.2 = 60$), Sector Cap 25.0% (max 12 stocks), Quarterly Reconstitution, 0.20% ONE-WAY Transaction Cost on Traded Value.
 
@@ -23,7 +24,7 @@ In accordance with academic quantitative standards, the following structural lim
 3. **No Fundamentals (Price-Factor Model Only)**:
    - External fundamental metrics (`data/fundamentals.csv`) are currently unpopulated.
    - Fundamental factors (Quality: ROE, ROCE, Debt/Equity, Interest Coverage; Growth: 3Y Sales CAGR, 3Y EPS CAGR; Value: P/E, P/B; Safety: Promoter Pledge) are inactive with zero variance and zero weight.
-   - The engine operates purely on price, momentum, trend, and volatility factors, so the primary growth strategy is labeled **Aggressive Momentum**.
+   - The engine operates purely on price, momentum, trend, and volatility factors, so **Equiforge Aggressive 50** (ticker: `NMAG50`) reflects active price-factor exposure only.
 
 4. **Estimated Benchmark Total Return (TRI)**:
    - The primary calculation benchmark `^CRSLDX` is the official NSE Nifty 500 Price Return Index (PRI), which excludes dividend cash flows.
@@ -46,7 +47,7 @@ In accordance with academic quantitative standards, the following structural lim
 ### 1.2 Comparison on the Same Basis
 Simple CAGR differences are reported distinctly from regression-based alpha:
 
-| Return Basis | Nifty 500 Benchmark | Aggressive Momentum (Gross) | Aggressive Momentum (Net) | CAGR Difference (Net vs Benchmark) |
+| Return Basis | Nifty 500 Benchmark | Equiforge Aggressive 50 (Gross) | Equiforge Aggressive 50 (Net) | CAGR Difference (Net vs Benchmark) |
 | :--- | :--- | :--- | :--- | :--- |
 | **Estimated Total Return (TRI)** | **~12.89%** *(Estimated TRI)* | **19.64%** | **18.78%** | **+5.89%** |
 | **Price Return (PRI)** | **11.44%** *(`^CRSLDX` Real)* | **~18.19%** *(Estimated PRI)* | **~17.33%** *(Estimated PRI)* | **+7.34%** |
@@ -62,46 +63,46 @@ All strategy metrics incorporate **0.20% ONE-WAY transaction costs on traded val
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Nifty 500 Benchmark (`^CRSLDX` PRI)** | 11.44% | 11.44% | 16.17% | 0.31 | -38.30% |
 | **Nifty Midcap 100 Benchmark (`NIFTY_MIDCAP_100`)** | 23.03% | 23.03% | 17.76% | 0.93 | -38.04% |
-| **Aggressive Momentum 50** | **19.64%** | **18.78%** | **23.83%** | **0.52** | **-48.75%** |
-| **Volatile High 50** | **17.02%** | **16.20%** | **24.28%** | **0.40** | **-55.75%** |
-| **Volatile Low 50** | **19.33%** | **18.60%** | **15.40%** | **0.79** | **-33.08%** |
+| **Equiforge Aggressive 50 (`NMAG50`)** | **19.64%** | **18.78%** | **23.83%** | **0.52** | **-48.75%** |
+| **Equiforge Volatility 50 (High) (`NMHI50`)** | **17.02%** | **16.20%** | **24.28%** | **0.40** | **-55.75%** |
+| **Equiforge Volatility 50 (Low) (`NMLO50`)** | **19.33%** | **18.60%** | **15.40%** | **0.79** | **-33.08%** |
 
 ### 2.2 Benchmark Regressions & True Regression Alpha (Jensen's Alpha) Breakdown
 Jensen's Alpha is calculated from the OLS regression of daily excess returns ($R_{p, t} - R_{f, t} = \alpha + \beta(R_{b, t} - R_{f, t}) + \epsilon_t$, with $R_f = 6.50\%$, $df = 2865$):
 
 | Strategy / Index | Beta vs N500 | Regression Alpha vs N500 (Ann.) | t-stat (p-value) vs N500 | CAGR Diff vs N500 PRI | Beta vs Midcap 100 | Regression Alpha vs Midcap 100 (Ann.) | t-stat (p-value) vs Midcap 100 | CAGR Diff vs Midcap 100 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Aggressive Momentum 50** | 1.24x | +7.63% | +1.94 (p = 0.0528) | +7.34% | 1.23x | -4.89% | -1.76 (p = 0.0782) | -4.25% |
-| **Volatile High 50** | 1.25x | +5.33% | +1.31 (p = 0.1916) | +4.76% | 1.25x | -7.16% | -2.52 (p = 0.0119) | -6.83% |
-| **Volatile Low 50** | 0.85x | +7.95% | +3.78 (p = 0.0002) | +7.15% | 0.78x | +0.11% | +0.05 (p = 0.9569) | -4.43% |
+| **Equiforge Aggressive 50** | 1.24x | +7.63% | +1.94 (p = 0.0528) | +7.34% | 1.23x | -4.89% | -1.76 (p = 0.0782) | -4.25% |
+| **Equiforge Volatility 50 (High)** | 1.25x | +5.33% | +1.31 (p = 0.1916) | +4.76% | 1.25x | -7.16% | -2.52 (p = 0.0119) | -6.83% |
+| **Equiforge Volatility 50 (Low)** | 0.85x | +7.95% | +3.78 (p = 0.0002) | +7.15% | 0.78x | +0.11% | +0.05 (p = 0.9569) | -4.43% |
 
 > [!IMPORTANT]
 > **Performance Relative to Nifty Midcap 100**:
-> Aggressive Momentum underperformed Nifty Midcap 100 (Net CAGR 18.78% vs. 23.03%, CAGR difference -4.25%, regression alpha -4.89%).
+> Equiforge Aggressive 50 underperformed Nifty Midcap 100 (Net CAGR 18.78% vs. 23.03%, CAGR difference -4.25%, regression alpha -4.89%).
 >
 > **Statistical Significance at 5% Level ($p < 0.05$)**:
-> Only Volatile Low vs. Nifty 500 ($t = +3.78, p = 0.0002$) is statistically significant.
-> Alphas for Aggressive Momentum vs. Nifty 500 ($p = 0.0528$), Aggressive Momentum vs. Nifty Midcap 100 ($p = 0.0782$), and Volatile Low vs. Nifty Midcap 100 ($p = 0.9569$) are **NOT** statistically significant at the 5% level.
+> Only Equiforge Volatility 50 (Low) vs. Nifty 500 ($t = +3.78, p = 0.0002$) is statistically significant.
+> Alphas for Equiforge Aggressive 50 vs. Nifty 500 ($p = 0.0528$), Equiforge Aggressive 50 vs. Nifty Midcap 100 ($p = 0.0782$), and Equiforge Volatility 50 (Low) vs. Nifty Midcap 100 ($p = 0.9569$) are **NOT** statistically significant at the 5% level.
 
 ---
 
 ## 3. Strict Tilt Checks with Single Midcap Benchmark (Nifty Midcap 100)
 
-1. **Aggressive Momentum Tilt vs. Nifty 500 Benchmark**:
+1. **Equiforge Aggressive 50 Tilt vs. Nifty 500 Benchmark**:
    - Condition: $\text{Beta} > 1.00$ AND $\text{CAGR} > \text{Benchmark CAGR}$.
    - Result: $\text{Beta} = 1.24 > 1.00$ (PASS), $\text{Net CAGR} = 18.78\% > 11.44\%$ (PASS).
    - **Verdict**: **PASS**
 
-2. **Volatile Low Tilt Check 1 (vs. Nifty 500 Benchmark)**:
+2. **Equiforge Volatility 50 (Low) Tilt Check 1 (vs. Nifty 500 Benchmark)**:
    - Condition: $\text{Vol} < \text{N500 Vol}$ AND $|\text{MaxDD}| < |\text{N500 MaxDD}|$.
    - Result: $\text{Vol} = 15.40\% < 16.17\%$ (PASS), $|\text{MaxDD}| = 33.08\% < 38.30\%$ (PASS).
    - **Verdict**: **PASS**
 
-3. **Volatile Low Tilt Check 2 (vs. Nifty Midcap 100 & Aggressive Momentum)**:
+3. **Equiforge Volatility 50 (Low) Tilt Check 2 (vs. Nifty Midcap 100 & Equiforge Aggressive 50)**:
    - Condition: $\text{Vol} < \text{Midcap 100 Vol}$ AND $\text{Vol} < \text{Agg Vol}$ AND $|\text{MaxDD}| < |\text{Midcap 100 MaxDD}|$ AND $|\text{MaxDD}| < |\text{Agg MaxDD}|$.
    - Result:
-     - Volatility: $15.40\% < 17.76\%$ (Midcap 100) AND $15.40\% < 23.83\%$ (Aggressive) $\rightarrow$ **PASS**
-     - Max Drawdown: $33.08\% < 38.04\%$ (Midcap 100) AND $33.08\% < 48.75\%$ (Aggressive) $\rightarrow$ **PASS**
+     - Volatility: $15.40\% < 17.76\%$ (Midcap 100) AND $15.40\% < 23.83\%$ (Equiforge Aggressive 50) $\rightarrow$ **PASS**
+     - Max Drawdown: $33.08\% < 38.04\%$ (Midcap 100) AND $33.08\% < 48.75\%$ (Equiforge Aggressive 50) $\rightarrow$ **PASS**
    - **Verdict**: **PASS**
 
 ---
@@ -121,7 +122,7 @@ Jensen's Alpha is calculated from the OLS regression of daily excess returns ($R
 - **Cost Deduction**: $0.6400 \times 0.0020 = \mathbf{0.001280}$ (0.1280% or 12.8 bps)
 
 ### 4.3 Cost Drag Across All 47 Rebalances
-- **Aggressive Momentum 50**:
+- **Equiforge Aggressive 50**:
   - Gross TRI CAGR: **19.64%** | Net TRI CAGR: **18.78%**
   - Average Quarterly One-Way Turnover: **44.68%** (Traded Value: **89.36%**)
   - Average Quarterly Cost Deduction: **0.1787%**
@@ -136,10 +137,10 @@ The compounded CAGR drag (0.86%) exceeds the arithmetic nominal cost drag (0.71%
 
 ## 5. Rebalance Overlap & Tier Composition Analysis
 
-- **Target Hurdle**: Aggressive vs. Volatile Low overlap $< 60.0\%$.
-- **Observed Aggressive vs. Volatile Low Overlap**: **22.43%** $\rightarrow$ **PASS** (below 60.0% ceiling).
-- **Observed Aggressive vs. Volatile High Overlap**: **79.66%**
-- **Observed 3-Way Overlap (Agg $\cap$ VH $\cap$ VL)**: **14.77%**
+- **Target Hurdle**: Equiforge Aggressive 50 vs. Equiforge Volatility 50 (Low) overlap $< 60.0\%$.
+- **Observed Equiforge Aggressive 50 vs. Equiforge Volatility 50 (Low) Overlap**: **22.43%** $\rightarrow$ **PASS** (below 60.0% ceiling).
+- **Observed Equiforge Aggressive 50 vs. Equiforge Volatility 50 (High) Overlap**: **79.66%**
+- **Observed 3-Way Overlap**: **14.77%**
 - **Tier Composition for $N=50$**:
   - Historical Average Tier 1 / Tier 2: **33.9 stocks (67.8%)** / **16.1 stocks (32.2%)**
   - Latest Rebalance Tier 1 / Tier 2: **43 stocks** / **7 stocks**

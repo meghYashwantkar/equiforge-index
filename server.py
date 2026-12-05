@@ -354,9 +354,9 @@ def get_benchmark_compare_series():
 
     # Indices
     agg_base = float(daily_agg["tri_index"].iloc[0])
-    series_map["NMAG100"] = {
-        "name": "Aggressive Momentum 50",
-        "ticker": "NMAG100",
+    series_map["NMAG50"] = {
+        "name": "Equiforge Aggressive 50",
+        "ticker": "NMAG50",
         "type": "index",
         "color": "#FF9F1A",
         "values": [round(float(v / agg_base * 100.0), 2) for v in daily_agg["tri_index"]]
@@ -365,9 +365,9 @@ def get_benchmark_compare_series():
     if bt_vol_hi and "daily_index" in bt_vol_hi:
         vol_hi_daily = bt_vol_hi["daily_index"]
         v_base = float(vol_hi_daily["tri_index"].iloc[0])
-        series_map["NMHI100"] = {
-            "name": "Volatile High 100",
-            "ticker": "NMHI100",
+        series_map["NMHI50"] = {
+            "name": "Equiforge Volatility 50 (High)",
+            "ticker": "NMHI50",
             "type": "index",
             "color": "#2D9CFF",
             "values": [round(float(v / v_base * 100.0), 2) for v in vol_hi_daily["tri_index"]]
@@ -376,9 +376,9 @@ def get_benchmark_compare_series():
     if bt_vol_lo and "daily_index" in bt_vol_lo:
         vol_lo_daily = bt_vol_lo["daily_index"]
         vl_base = float(vol_lo_daily["tri_index"].iloc[0])
-        series_map["NMLO100"] = {
-            "name": "Volatile Low 100",
-            "ticker": "NMLO100",
+        series_map["NMLO50"] = {
+            "name": "Equiforge Volatility 50 (Low)",
+            "ticker": "NMLO50",
             "type": "index",
             "color": "#00D26A",
             "values": [round(float(v / vl_base * 100.0), 2) for v in vol_lo_daily["tri_index"]]
@@ -858,16 +858,16 @@ def get_index_data(index_type: str, mode: str = "high", display_benchmark: Optio
 
     if index_type == "aggressive":
         bt = data["bt_agg"]
-        name = "NIFTY MIDCAP AGGRESSIVE MOMENTUM 50"
-        ticker = "NMAG100"
+        name = "Equiforge Aggressive 50"
+        ticker = "NMAG50"
     elif index_type == "volatile_high" or (index_type == "volatile" and mode == "high"):
         bt = data["bt_vol_hi"]
-        name = "NIFTY MIDCAP HIGH VOLATILITY 100"
-        ticker = "NMHI100"
+        name = "Equiforge Volatility 50 (High)"
+        ticker = "NMHI50"
     elif index_type == "volatile_low" or (index_type == "volatile" and mode == "low"):
         bt = data["bt_vol_lo"]
-        name = "NIFTY MIDCAP LOW VOLATILITY 100"
-        ticker = "NMLO100"
+        name = "Equiforge Volatility 50 (Low)"
+        ticker = "NMLO50"
     else:
         raise HTTPException(status_code=400, detail="Invalid index type")
 
@@ -1465,7 +1465,7 @@ def get_stock_snapshot_md(ticker: str):
 def get_validation_data(index_type: str = "aggressive", mode: str = "high", display_benchmark: Optional[str] = None):
     """
     Returns empirical validation data computed from the active backtest results and config:
-    1. Price-factor model comparison (Aggressive Momentum, Volatile High, Volatile Low)
+    1. Price-factor model comparison (Equiforge Aggressive 50, Equiforge Volatility 50 (High), Equiforge Volatility 50 (Low))
     2. Factor attribution weights & spreads
     3. Portfolio tilt checks against active display benchmark
     4. Runtime hyperparameter wiring and limitations disclosures
@@ -1572,26 +1572,26 @@ def get_validation_data(index_type: str = "aggressive", mode: str = "high", disp
             "variants": [
                 _strat_row(
                     bt_agg,
-                    "Aggressive Momentum 50 (Net)",
+                    "Equiforge Aggressive 50 (Net)",
                     "Price-factor model (fundamentals unpopulated): 12-1M Momentum, 6M RS, Trend (>200-DMA), Risk/Beta",
                     {"is_best_cagr": True},
                 ),
                 _strat_row(
                     bt_vh,
-                    "Volatile High 50 (Net)",
+                    "Equiforge Volatility 50 (High) (Net)",
                     "High-beta / high-volatility midcap price selection with >200-DMA trend hurdle",
                 ),
                 _strat_row(
                     bt_vl,
-                    "Volatile Low 50 (Net)",
+                    "Equiforge Volatility 50 (Low) (Net)",
                     "Defensive low-volatility / shallow-drawdown midcap selection with >200-DMA trend hurdle",
                     {"is_best_vol": True, "is_best_sharpe": True, "is_best_mdd": True},
                 ),
             ],
             "chart_series": [
-                {"name": "Aggressive Momentum 50 (Net)", "dates": sampled_dates, "values": comb_vals},
-                {"name": "Volatile High 50 (Net)", "dates": sampled_dates, "values": vh_vals},
-                {"name": "Volatile Low 50 (Net)", "dates": sampled_dates, "values": vl_vals},
+                {"name": "Equiforge Aggressive 50 (Net)", "dates": sampled_dates, "values": comb_vals},
+                {"name": "Equiforge Volatility 50 (High) (Net)", "dates": sampled_dates, "values": vh_vals},
+                {"name": "Equiforge Volatility 50 (Low) (Net)", "dates": sampled_dates, "values": vl_vals},
             ]
         },
         "factor_attribution": [
@@ -1604,28 +1604,28 @@ def get_validation_data(index_type: str = "aggressive", mode: str = "high", disp
         ],
         "tilt_checks": [
             {
-                "name": f"Aggressive Beta & Return vs {bm_name}",
+                "name": f"Equiforge Aggressive 50 Beta & Return vs {bm_name}",
                 "target": "> 1.00x Beta & > BM CAGR",
                 "actual_value": f"{agg_beta_bm:.2f}x | {agg_net_cagr:.2f}%",
                 "benchmark_value": f"1.00x | {b_cagr:.2f}% ({bm_name})",
                 "status": "PASS" if (agg_beta_bm > 1.0 and agg_net_cagr > b_cagr) else "FAIL",
-                "explanation": f"Aggressive Momentum targets high-beta upside (Beta {agg_beta_bm:.2f}x, Net CAGR {agg_net_cagr:.2f}% vs {bm_name} {b_cagr:.2f}%)."
+                "explanation": f"Equiforge Aggressive 50 targets high-beta upside (Beta {agg_beta_bm:.2f}x, Net CAGR {agg_net_cagr:.2f}% vs {bm_name} {b_cagr:.2f}%)."
             },
             {
-                "name": f"Volatile Low Vol vs {bm_name}",
+                "name": f"Equiforge Volatility 50 (Low) Vol vs {bm_name}",
                 "target": "< Benchmark Volatility",
                 "actual_value": f"{vl_vol:.2f}%",
                 "benchmark_value": f"{b_vol:.2f}% ({bm_name})",
                 "status": "PASS" if vl_vol < b_vol else "FAIL",
-                "explanation": f"Volatile-Low delivers {vl_vol:.2f}% annualized volatility vs {b_vol:.2f}% for {bm_name}."
+                "explanation": f"Equiforge Volatility 50 (Low) delivers {vl_vol:.2f}% annualized volatility vs {b_vol:.2f}% for {bm_name}."
             },
             {
-                "name": f"Volatile Low Drawdown vs {bm_name}",
+                "name": f"Equiforge Volatility 50 (Low) Drawdown vs {bm_name}",
                 "target": "|MaxDD| < Benchmark |MaxDD|",
                 "actual_value": f"{vl_mdd:.2f}%",
                 "benchmark_value": f"{b_mdd:.2f}% ({bm_name})",
                 "status": "PASS" if abs(vl_mdd) < abs(b_mdd) else "FAIL",
-                "explanation": f"Volatile-Low caps drawdown at {vl_mdd:.2f}% compared to {b_mdd:.2f}% for {bm_name}."
+                "explanation": f"Equiforge Volatility 50 (Low) caps drawdown at {vl_mdd:.2f}% compared to {b_mdd:.2f}% for {bm_name}."
             }
         ],
         "sensitivity": {

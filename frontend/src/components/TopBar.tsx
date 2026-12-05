@@ -69,23 +69,29 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="inline-flex bg-[#0B0B0B] border border-[#2A2A2A] p-0.5 rounded-[2px]">
           <button
             onClick={() => onSelectIndex('aggressive')}
-            className={`px-4 py-1.5 text-[12px] font-medium transition-colors rounded-[2px] ${
+            className={`px-3 py-1.5 text-[11px] font-medium transition-colors rounded-[2px] whitespace-nowrap flex items-center gap-1.5 ${
               selectedIndex === 'aggressive'
                 ? 'bg-[#FF9F1A] text-[#0B0B0B] font-bold'
                 : 'text-[#8A8A8A] hover:text-[#EDEDED]'
             }`}
           >
-            Aggressive Momentum
+            <span>Equiforge Aggressive 50</span>
+            <span className={`text-[9px] px-1 rounded-[1px] ${selectedIndex === 'aggressive' ? 'bg-[#0B0B0B]/15 text-[#0B0B0B]' : 'bg-[#1A1A1A] text-[#666666]'}`}>
+              NMAG50
+            </span>
           </button>
           <button
             onClick={() => onSelectIndex('volatile')}
-            className={`px-4 py-1.5 text-[12px] font-medium transition-colors rounded-[2px] ${
+            className={`px-3 py-1.5 text-[11px] font-medium transition-colors rounded-[2px] whitespace-nowrap flex items-center gap-1.5 ${
               selectedIndex === 'volatile'
                 ? 'bg-[#FF9F1A] text-[#0B0B0B] font-bold'
                 : 'text-[#8A8A8A] hover:text-[#EDEDED]'
             }`}
           >
-            Volatile
+            <span>Equiforge Volatility 50</span>
+            <span className={`text-[9px] px-1 rounded-[1px] ${selectedIndex === 'volatile' ? 'bg-[#0B0B0B]/15 text-[#0B0B0B]' : 'bg-[#1A1A1A] text-[#666666]'}`}>
+              {volatileMode === 'high' ? 'NMHI50' : 'NMLO50'}
+            </span>
           </button>
         </div>
 

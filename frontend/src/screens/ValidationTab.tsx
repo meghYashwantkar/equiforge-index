@@ -259,7 +259,7 @@ export const ValidationTab: React.FC<ValidationTabProps> = ({
                 <tr
                   key={i}
                   className={`hover:bg-[#181818] transition-colors ${
-                    v.name === 'Combined (Full Model)' ? 'bg-[#FF9F1A]/5' : ''
+                    v.name.includes('Equiforge Aggressive 50') ? 'bg-[#FF9F1A]/5' : ''
                   }`}
                 >
                   <td className="py-2 px-3 font-semibold text-[#EDEDED]">

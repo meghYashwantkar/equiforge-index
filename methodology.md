@@ -1,9 +1,11 @@
 # Equiforge Quantitative Index Engine: Academic Index Methodology
 
-**Config Hash**: `1b005094` | **Data Version**: `Nifty500-RealPrices-v3.0 (2026-11-28)`
+Author: Megh Yashwantkar | B.Tech (Computer Science), Savitribai Phule Pune University | December 2026
+
+**Config Hash**: `bb6218b1` | **Data Version**: `Nifty500-RealPrices-v3.0 (2026-11-28)`
 
 ## 1. Executive Summary & Objective
-Equiforge is an academic quantitative equity research platform that designs, backtests, and validates multi-factor systematic indices on Indian equities (NSE). The index family targets high-performing midcap equities through a transparent, rules-based, pure-function construction framework with zero discretionary overrides.
+Equiforge is an academic quantitative equity research platform that designs, backtests, and validates multi-factor systematic indices on Indian equities (NSE): **Equiforge Aggressive 50** (`NMAG50`), **Equiforge Volatility 50 (High)** (`NMHI50`), and **Equiforge Volatility 50 (Low)** (`NMLO50`). The index family targets high-performing midcap equities through a transparent, rules-based, pure-function construction framework with zero discretionary overrides.
 
 The index design pairs an academic multi-factor ranking architecture with strict structural risk controls:
 - **Constituent Count**: Exactly $N = 50$ single-stock equal-weighted equities ($1/N = 2.00\%$ each).
@@ -11,7 +13,7 @@ The index design pairs an academic multi-factor ranking architecture with strict
 - **Sector Diversification Cap**: Maximum **25.0%** concentration cap (computed dynamically in code as $\lfloor 50 \times 0.25 \rfloor = 12$ stocks maximum).
 - **Reconstitution Buffer Rule**: **1.2x** buffer multiplier (retaining existing constituents ranked within the top $1.2 \times 50 = 60$ candidates).
 - **Transaction Costs**: Modeled as **0.20% ONE-WAY on traded value** (applied to both buy and sell legs: $2 \times \text{Turnover} \times 0.002$).
-- **Active Model Nomenclature**: While fundamentals remain unpopulated, the primary momentum strategy is designated **Aggressive Momentum** to accurately reflect its active factor exposure.
+- **Active Model Nomenclature**: While fundamentals remain unpopulated, the aggressive price-factor index is designated **Equiforge Aggressive 50** (`NMAG50`).
 
 ---
 
@@ -78,7 +80,7 @@ At every quarterly rebalance date ($T-1$ data), all candidate equities must stri
 - **Liquidity**: 63-day average daily traded turnover $\ge ₹5\text{ Cr}$.
 - **Universe Rank**: Fall strictly within ranks 101 to 400 by market capitalization.
 
-### 5.2 Aggressive Momentum Factor Filters & Two-Tier Architecture
+### 5.2 Equiforge Aggressive 50 (`NMAG50`) Factor Filters & Two-Tier Architecture
 - **Tier 1 (Champions)**:
   - **Mandatory Trend**: $\text{Close} > \text{200-DMA}$ (never relaxed).
   - **Beta Hurdle**: $1\text{Y Beta vs. Benchmark} > 1.30$ (quoted directly from runtime config: `beta_min = 1.30`).
@@ -89,7 +91,7 @@ At every quarterly rebalance date ($T-1$ data), all candidate equities must stri
 
 ## 6. Portfolio Construction & Risk Control Rules
 
-- **Constituent Count ($N$)**: Exactly **50** unique equities.
+- **Constituent Count ($N$)**: Exactly **50** unique equities per index.
 - **Weighting Scheme**: Strict equal weighting ($1/50 = 2.00\%$ per stock at rebalance).
 - **Sector Diversification Cap**: Maximum **25.0%** single-sector weight (computed dynamically as $\lfloor 50 \times 0.25 \rfloor = 12$ stocks maximum).
 - **Turnover Mitigation (1.2x Buffer Rule)**: Existing constituents ranked within the top **1.2 $\times 50 = 60$** candidates are retained before non-constituents are added.
